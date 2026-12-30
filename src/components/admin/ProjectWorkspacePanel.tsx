@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
+  Kanban,
   LayoutGrid,
   ListTodo,
   Table2,
@@ -53,6 +54,7 @@ import {
 } from '../../lib/github';
 import { WorkspaceInspectorDrawer } from './WorkspaceInspectorDrawer';
 import { WorkspaceRepoAuditView } from './WorkspaceRepoAuditView';
+import { WorkspaceKanbanBoard } from './WorkspaceKanbanBoard';
 
 type WorkspaceView = 'pipeline' | 'tasks' | 'matrix' | 'roadmap' | 'audit';
 type QuickFilter =
@@ -108,7 +110,6 @@ export const ProjectWorkspacePanel: React.FC<ProjectWorkspacePanelProps> = ({
   const [capturing, setCapturing] = useState(false);
 
   // Drag state
-  const [dragProjectId, setDragProjectId] = useState<string | null>(null);
   const [dragTaskId, setDragTaskId] = useState<string | null>(null);
   const [dropCol, setDropCol] = useState<string | null>(null);
 
@@ -298,13 +299,53 @@ export const ProjectWorkspacePanel: React.FC<ProjectWorkspacePanelProps> = ({
     }
   };
 
-  const handleMoveProjectStage = async (project: WorkspaceProject, stage: ProjectStage) => {
-    if (project.stage === stage) return;
+  const handlePatchProject = async (
+    project: WorkspaceProject,
+    patch: Partial<Pick<WorkspaceProject, 'stage' | 'priority' | 'visibility' | 'category'>>,
+    reason?: string
+  ) => {
     try {
-      await patchWorkspaceProject(project, { stage });
-      onNotify(`Moved ${project.title} → ${stage}`, 'info');
+      await patchWorkspaceProject(project, patch);
+      onNotify(`Moved ${project.title} → ${reason || patch.stage || 'updated'}`, 'info');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Could not move project.', 'error');
+      onNotify(err instanceof Error ? err.message : 'Could not update project.', 'error');
+    }
+  };
+
+  const handleQuickCreateProject = async (
+    title: string,
+    stage: ProjectStage,
+    priority: WorkspacePriority,
+    extra?: Partial<Pick<WorkspaceProject, 'visibility' | 'category'>>
+  ) => {
+    try {
+      await saveWorkspaceProject({
+        title: title.slice(0, 100),
+        tagline: '',
+        stage,
+        priority,
+        visibility: extra?.visibility ?? (stage === 'idea' ? 'concept' : 'private'),
+        category: extra?.category ?? (stage === 'idea' ? 'Idea' : 'Apps'),
+        repoSlug: '',
+        repoUrl: '',
+        liveUrl: '',
+        releaseTag: '',
+        targetDate: '',
+        progress: stage === 'live' ? 100 : stage === 'shipping' ? 85 : stage === 'testing' ? 70 : stage === 'building' ? 40 : 0,
+        stack: [],
+        hasDeploy: stage === 'live',
+        hasRelease: false,
+        hasTag: false,
+        hasReadme: false,
+        hasTests: false,
+        onPortfolio: false,
+        notes: '',
+        portfolioId: '',
+      });
+      onNotify(`Added ${title} to ${stage}`, 'success');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Could not create project.', 'error');
+      throw err;
     }
   };
 
@@ -437,8 +478,6 @@ export const ProjectWorkspacePanel: React.FC<ProjectWorkspacePanelProps> = ({
     };
   }, [filteredProjects]);
 
-  const boardStages = PROJECT_STAGES.filter((s) => s.board);
-
   return (
     <div className="space-y-5">
       {/* Header + Primary Actions */}
@@ -549,7 +588,7 @@ export const ProjectWorkspacePanel: React.FC<ProjectWorkspacePanelProps> = ({
           <div className="neu-admin-inset-sm inline-flex items-center gap-1 rounded-full p-1 min-w-max">
             {(
               [
-                { id: 'pipeline', label: 'Pipeline', Icon: LayoutGrid },
+                { id: 'pipeline', label: 'Kanban', Icon: Kanban },
                 { id: 'tasks', label: 'Tasks', Icon: ListTodo },
                 { id: 'matrix', label: 'Matrix', Icon: Table2 },
                 { id: 'roadmap', label: 'Roadmap', Icon: CalendarRange },
@@ -626,127 +665,17 @@ export const ProjectWorkspacePanel: React.FC<ProjectWorkspacePanelProps> = ({
         )}
       </div>
 
-      {/* ──────────────────── VIEW: PIPELINE BOARD ──────────────────── */}
+      {/* ──────────────────── VIEW: KANBAN BOARD ──────────────────── */}
       {view === 'pipeline' && (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6 gap-3.5">
-          {boardStages.map((stage) => {
-            const items = filteredProjects.filter((p) => p.stage === stage.id);
-            const isOver = dropCol === `stage:${stage.id}`;
-            return (
-              <div
-                key={stage.id}
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  setDropCol(`stage:${stage.id}`);
-                }}
-                onDragLeave={() => setDropCol(null)}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  setDropCol(null);
-                  const id = dragProjectId || e.dataTransfer.getData('text/project-id');
-                  const proj = id ? projectMap.get(id) : undefined;
-                  if (proj) void handleMoveProjectStage(proj, stage.id);
-                  setDragProjectId(null);
-                }}
-                className={`neu-admin-inset rounded-[22px] p-3 flex flex-col gap-2.5 min-h-[260px] transition-colors ${
-                  isOver ? 'ring-1 ring-[#4F6BFF] bg-[#4F6BFF]/5' : ''
-                }`}
-              >
-                <div className="flex items-center justify-between px-1">
-                  <span className="inline-flex items-center gap-2 text-xs font-semibold text-white">
-                    <span
-                      className="h-2 w-2 rounded-full"
-                      style={{ backgroundColor: stage.color }}
-                      aria-hidden="true"
-                    />
-                    {stage.label}
-                  </span>
-                  <span className="font-mono text-[10px] text-white/45 tabular-nums">
-                    {items.length}
-                  </span>
-                </div>
-
-                <div className="space-y-2 flex-1">
-                  {items.map((proj) => {
-                    const ready = computeShipReadiness(proj);
-                    const pTasks = tasks.filter((t) => t.projectId === proj.id);
-                    const pDone = pTasks.filter((t) => t.status === 'done').length;
-                    return (
-                      <div
-                        key={proj.id}
-                        draggable
-                        onDragStart={(e) => {
-                          setDragProjectId(proj.id);
-                          e.dataTransfer.setData('text/project-id', proj.id);
-                        }}
-                        onClick={() => openInspector(proj)}
-                        className="neu-admin-raised neu-admin-raised-hover rounded-2xl p-3 cursor-pointer space-y-2"
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <p className="font-display text-xs font-bold text-white leading-snug line-clamp-2">
-                            {proj.title}
-                          </p>
-                          <span
-                            className="shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-bold uppercase"
-                            style={{
-                              color: PRIORITY_META[proj.priority].color,
-                              backgroundColor: PRIORITY_META[proj.priority].bg,
-                            }}
-                          >
-                            {proj.priority[0]}
-                          </span>
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-1 text-[10px] text-white/55">
-                          {proj.visibility === 'private' && (
-                            <span className="inline-flex items-center gap-0.5 text-amber-300">
-                              <Lock className="h-2.5 w-2.5" aria-hidden="true" /> Priv
-                            </span>
-                          )}
-                          {proj.releaseTag && (
-                            <span className="font-mono text-violet-300">{proj.releaseTag}</span>
-                          )}
-                          {!proj.hasDeploy && !proj.liveUrl && proj.stage !== 'idea' && (
-                            <span className="text-rose-300">No deploy</span>
-                          )}
-                          {!proj.hasRelease && proj.stage !== 'idea' && (
-                            <span className="text-pink-300">No rel</span>
-                          )}
-                        </div>
-
-                        <div className="space-y-1">
-                          <div className="flex items-center justify-between text-[10px] text-white/45 font-mono tabular-nums">
-                            <span>{ready.score}% ship</span>
-                            {pTasks.length > 0 && (
-                              <span>
-                                {pDone}/{pTasks.length} tasks
-                              </span>
-                            )}
-                          </div>
-                          <div className="h-1.5 w-full rounded-full bg-black/35 overflow-hidden">
-                            <div
-                              className="h-full rounded-full transition-all"
-                              style={{
-                                width: `${Math.max(8, ready.score)}%`,
-                                backgroundColor: stage.color,
-                              }}
-                            />
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
-
-                  {items.length === 0 && (
-                    <div className="rounded-xl border border-dashed border-white/[0.07] py-6 text-center text-[10px] text-white/30">
-                      Drop project here
-                    </div>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-        </div>
+        <WorkspaceKanbanBoard
+          projects={filteredProjects}
+          tasks={tasks}
+          onOpenProject={openInspector}
+          onMoveProject={handlePatchProject}
+          onQuickCreateProject={handleQuickCreateProject}
+          onToggleTask={(t) => handleMoveTaskStatus(t, t.status === 'done' ? 'todo' : 'done')}
+          onSendToPortfolio={onSendToPortfolio}
+        />
       )}
 
       {/* ──────────────────── VIEW: TASK BOARD ──────────────────── */}
