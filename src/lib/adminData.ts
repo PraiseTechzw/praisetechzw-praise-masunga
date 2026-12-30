@@ -113,13 +113,24 @@ export interface TrafficEventRecord {
     | 'page_view'
     | 'project_open'
     | 'cv_open'
+    | 'cv_download'
     | 'skill_tree_open'
+    | 'note_open'
     | 'brief_open'
     | 'brief_submit'
     | 'outbound_click';
   target: string;
   source: 'direct' | 'google' | 'github' | 'linkedin' | 'x' | 'social' | 'referral';
   device: 'desktop' | 'mobile' | 'tablet';
+  os?: string;
+  browser?: string;
+  deviceModel?: string;
+  screen?: string;
+  language?: string;
+  timezone?: string;
+  country?: string;
+  countrySource?: 'geo' | 'timezone' | 'locale' | 'unknown';
+  returning?: boolean;
   dayKey: string;
   createdAtMs: number;
 }
@@ -523,6 +534,21 @@ export async function fetchTrafficEvents(): Promise<TrafficEventRecord[]> {
         target: String(data.target ?? ''),
         source: (data.source as TrafficEventRecord['source']) || 'direct',
         device: (data.device as TrafficEventRecord['device']) || 'desktop',
+        os: typeof data.os === 'string' ? data.os : undefined,
+        browser: typeof data.browser === 'string' ? data.browser : undefined,
+        deviceModel: typeof data.deviceModel === 'string' ? data.deviceModel : undefined,
+        screen: typeof data.screen === 'string' ? data.screen : undefined,
+        language: typeof data.language === 'string' ? data.language : undefined,
+        timezone: typeof data.timezone === 'string' ? data.timezone : undefined,
+        country: typeof data.country === 'string' ? data.country : undefined,
+        countrySource:
+          data.countrySource === 'geo' ||
+          data.countrySource === 'timezone' ||
+          data.countrySource === 'locale' ||
+          data.countrySource === 'unknown'
+            ? data.countrySource
+            : undefined,
+        returning: typeof data.returning === 'boolean' ? data.returning : undefined,
         dayKey: String(data.dayKey ?? ''),
         createdAtMs: toMs(data.createdAt),
       };

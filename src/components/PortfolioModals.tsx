@@ -55,6 +55,7 @@ import { TechLogo } from './TechLogo';
 import { SocialIcon } from './SocialIcons';
 import { Tooltip } from './Tooltip';
 import { playChime, playClose, playPop, playTick } from '../utils/sound';
+import { trackEvent } from '../lib/analytics';
 
 const PLATFORM_ICON_TONE: Record<PlatformId, string> = {
   android: 'text-[#16A34A] dark:text-[#3DDC84]',
@@ -429,6 +430,7 @@ export const PortfolioModals: React.FC<PortfolioModalsProps> = ({
 
   const handleDownloadCvTxt = () => {
     playPop();
+    void trackEvent('cv_download', 'cv-txt');
     const text = buildPlainTextCv(cvConfig);
     const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
@@ -834,7 +836,10 @@ export const PortfolioModals: React.FC<PortfolioModalsProps> = ({
                       download={cvPdfFileName}
                       target="_blank"
                       rel="noopener noreferrer"
-                      onClick={() => playPop()}
+                      onClick={() => {
+                        playPop();
+                        void trackEvent('cv_download', cvPdfFileName);
+                      }}
                       className="inline-flex items-center gap-1.5 rounded-full bg-[#EA580C] px-4.5 py-2.5 text-xs font-semibold text-white shadow-[0_8px_20px_rgba(234,88,12,0.28)] hover:bg-[#C2410C] transition-colors"
                     >
                       <Download className="h-4 w-4" aria-hidden="true" />
@@ -845,7 +850,10 @@ export const PortfolioModals: React.FC<PortfolioModalsProps> = ({
                         href={normalizedCvPdf.previewUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        onClick={() => playTick()}
+                        onClick={() => {
+                          playTick();
+                          void trackEvent('cv_download', `open:${cvPdfFileName}`);
+                        }}
                         className="neu-raised-sm neu-raised-hover inline-flex items-center gap-1.5 rounded-full px-3.5 py-2.5 text-xs font-semibold text-[var(--ink-primary)]"
                       >
                         <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />

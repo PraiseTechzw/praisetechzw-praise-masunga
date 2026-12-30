@@ -244,12 +244,30 @@ service cloud.firestore {
 
     function isValidTrafficEvent(data) {
       return data.keys().hasAll(['type', 'target', 'source', 'device', 'dayKey', 'createdAt'])
-        && data.keys().hasOnly(['type', 'target', 'source', 'device', 'dayKey', 'createdAt'])
+        && data.keys().hasOnly([
+          'type',
+          'target',
+          'source',
+          'device',
+          'os',
+          'browser',
+          'deviceModel',
+          'screen',
+          'language',
+          'timezone',
+          'country',
+          'countrySource',
+          'returning',
+          'dayKey',
+          'createdAt'
+        ])
         && (
           data.type == 'page_view'
           || data.type == 'project_open'
           || data.type == 'cv_open'
+          || data.type == 'cv_download'
           || data.type == 'skill_tree_open'
+          || data.type == 'note_open'
           || data.type == 'brief_open'
           || data.type == 'brief_submit'
           || data.type == 'outbound_click'
@@ -265,6 +283,21 @@ service cloud.firestore {
           || data.source == 'referral'
         )
         && (data.device == 'desktop' || data.device == 'mobile' || data.device == 'tablet')
+        && (!('os' in data) || isValidString(data.os, 0, 40))
+        && (!('browser' in data) || isValidString(data.browser, 0, 40))
+        && (!('deviceModel' in data) || isValidString(data.deviceModel, 0, 60))
+        && (!('screen' in data) || isValidString(data.screen, 0, 20))
+        && (!('language' in data) || isValidString(data.language, 0, 20))
+        && (!('timezone' in data) || isValidString(data.timezone, 0, 60))
+        && (!('country' in data) || (isValidString(data.country, 2, 2) && data.country.matches('^[A-Z]{2}$')))
+        && (
+          !('countrySource' in data)
+          || data.countrySource == 'geo'
+          || data.countrySource == 'timezone'
+          || data.countrySource == 'locale'
+          || data.countrySource == 'unknown'
+        )
+        && (!('returning' in data) || data.returning is bool)
         && isValidString(data.dayKey, 10, 10)
         && data.dayKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
         && data.createdAt is timestamp;

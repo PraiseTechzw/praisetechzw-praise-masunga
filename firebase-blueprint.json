@@ -220,7 +220,7 @@
     },
     "TrafficEvent": {
       "title": "TrafficEvent",
-      "description": "Anonymous portfolio interaction event containing zero PII.",
+      "description": "Anonymous portfolio interaction event containing zero PII (no raw IPs or personal identifiers).",
       "type": "object",
       "properties": {
         "type": {
@@ -229,7 +229,9 @@
             "page_view",
             "project_open",
             "cv_open",
+            "cv_download",
             "skill_tree_open",
+            "note_open",
             "brief_open",
             "brief_submit",
             "outbound_click"
@@ -241,6 +243,15 @@
           "enum": ["direct", "google", "github", "linkedin", "x", "social", "referral"]
         },
         "device": { "type": "string", "enum": ["desktop", "mobile", "tablet"] },
+        "os": { "type": "string", "maxLength": 40 },
+        "browser": { "type": "string", "maxLength": 40 },
+        "deviceModel": { "type": "string", "maxLength": 60 },
+        "screen": { "type": "string", "maxLength": 20 },
+        "language": { "type": "string", "maxLength": 20 },
+        "timezone": { "type": "string", "maxLength": 60 },
+        "country": { "type": "string", "pattern": "^[A-Z]{2}$", "maxLength": 2 },
+        "countrySource": { "type": "string", "enum": ["geo", "timezone", "locale", "unknown"] },
+        "returning": { "type": "boolean" },
         "dayKey": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
         "createdAt": { "type": "string", "format": "date-time" }
       },
