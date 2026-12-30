@@ -387,12 +387,26 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
       if (seenBriefIdsRef.current && !fromCache) {
         const added = items.filter((b) => !seenBriefIdsRef.current?.has(b.id));
         if (added.length > 0) {
+          const newest = added[0];
           playChime();
-          showToast({
-            title: added.length === 1 ? `New brief: ${added[0].briefCode}` : `${added.length} new briefs arrived`,
-            description: `${added[0].clientName} · ${added[0].projectType}`,
-            tone: 'success',
-          });
+          showToast(
+            {
+              title: added.length === 1 ? `New brief: ${newest.briefCode}` : `${added.length} new briefs arrived`,
+              description: `${newest.clientName} · ${newest.projectType}`,
+              tone: 'success',
+              action: {
+                label: 'Inspect brief',
+                onClick: () => {
+                  setTab('briefs');
+                  setActiveBrief(newest);
+                  setDraftStatus(newest.status);
+                  setDraftPriority(newest.priority);
+                  setDraftNotes(newest.adminNotes);
+                },
+              },
+            },
+            6500
+          );
         }
       }
       seenBriefIdsRef.current = new Set(items.map((b) => b.id));
@@ -404,11 +418,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
       if (seenFeedbackIdsRef.current && !fromCache) {
         const added = items.filter((f) => !seenFeedbackIdsRef.current?.has(f.id));
         if (added.length > 0) {
-          showToast({
-            title: added.length === 1 ? 'New user feedback' : `${added.length} new feedback notes`,
-            description: added[0].message.slice(0, 72),
-            tone: 'info',
-          });
+          showToast(
+            {
+              title: added.length === 1 ? 'New user feedback' : `${added.length} new feedback notes`,
+              description: added[0].message.slice(0, 72),
+              tone: 'info',
+              action: {
+                label: 'Open inbox',
+                onClick: () => setTab('feedback'),
+              },
+            },
+            6000
+          );
         }
       }
       seenFeedbackIdsRef.current = new Set(items.map((f) => f.id));
@@ -994,6 +1015,81 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
     );
   }, [managedProjects, searchQuery]);
 
+  const portfolioHealth = useMemo(() => {
+    const titleLen = siteSettings.seoTitle.trim().length;
+    const descLen = siteSettings.seoDescription.trim().length;
+    const seoOptimal = titleLen >= 30 && titleLen <= 60 && descLen >= 110 && descLen <= 165;
+    const seoPartial = titleLen >= 15 && descLen >= 50;
+    const ghOk = Boolean(ghSnapshot && !ghError);
+    const queueClean = queuedCount === 0;
+
+    const score = Math.min(
+      100,
+      (isOnline ? 25 : 10) +
+        (seoOptimal ? 25 : seoPartial ? 14 : 5) +
+        (queueClean ? 20 : 8) +
+        (ghOk ? 15 : 4) +
+        (siteSettings.analyticsEnabled ? 15 : 10)
+    );
+
+    const grade = score >= 88 ? 'Optimal' : score >= 68 ? 'Healthy' : 'Needs review';
+    const ringColor = score >= 88 ? '#6EE7B7' : score >= 68 ? '#FDE68A' : '#FCA5A5';
+
+    const checks: Array<{
+      id: string;
+      label: string;
+      detail: string;
+      ok: boolean;
+      tone: 'ok' | 'warn';
+      onClick: () => void;
+    }> = [
+      {
+        id: 'sync',
+        label: 'Cloud sync',
+        detail: isOnline ? 'Live' : 'Cached',
+        ok: isOnline,
+        tone: isOnline ? 'ok' : 'warn',
+        onClick: () => void loadAll(),
+      },
+      {
+        id: 'queue',
+        label: 'Outbox',
+        detail: queueClean ? 'Clean' : `${queuedCount} queued`,
+        ok: queueClean,
+        tone: queueClean ? 'ok' : 'warn',
+        onClick: () => (queueClean ? setTab('briefs') : void handleFlushOutboxNow()),
+      },
+      {
+        id: 'seo',
+        label: 'SEO meta',
+        detail: seoOptimal ? 'Tuned' : 'Review',
+        ok: seoOptimal,
+        tone: seoOptimal ? 'ok' : 'warn',
+        onClick: () => setTab('seo'),
+      },
+      {
+        id: 'github',
+        label: 'GitHub',
+        detail: ghOk ? `${ghSnapshot?.repos.length ?? 0} repos` : ghLoading ? 'Syncing…' : 'Offline',
+        ok: ghOk,
+        tone: ghOk ? 'ok' : 'warn',
+        onClick: () => setTab('github'),
+      },
+    ];
+
+    return { score, grade, ringColor, checks };
+  }, [
+    isOnline,
+    queuedCount,
+    siteSettings.seoTitle,
+    siteSettings.seoDescription,
+    siteSettings.analyticsEnabled,
+    ghSnapshot,
+    ghError,
+    ghLoading,
+    loadAll,
+  ]);
+
   const navItems: Array<{ id: AdminTab; label: string; Icon: React.FC<{ className?: string }>; badge?: number }> = [
     { id: 'overview', label: 'Overview', Icon: BarChart3 },
     { id: 'traffic', label: 'Traffic', Icon: Eye },
@@ -1469,56 +1565,148 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
                 </div>
               </div>
 
-              {/* Tactile Cobalt-Blue Spotlight Card */}
-              <div className="xl:col-span-3 neu-admin-spotlight rounded-[28px] p-6 flex flex-col justify-between overflow-hidden relative min-h-[290px]">
-                <div className="flex items-start justify-between gap-2">
-                  <h2 className="font-display text-lg font-semibold text-white">
-                    Portfolio Health
-                  </h2>
+              {/* Enhanced Tactile Cobalt-Blue Portfolio Health Card */}
+              <div className="xl:col-span-3 neu-admin-spotlight rounded-[28px] p-5 sm:p-6 flex flex-col justify-between overflow-hidden relative min-h-[300px]">
+                {/* Header + Animated Score Ring */}
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <div className="flex items-center gap-1.5">
+                      <ShieldCheck className="h-4 w-4 text-white/90" aria-hidden="true" />
+                      <h2 className="font-display text-lg font-semibold text-white leading-tight">
+                        Portfolio Health
+                      </h2>
+                    </div>
+                    <p className="mt-1 text-[11.5px] font-medium text-white/75 flex items-center gap-1.5">
+                      <span
+                        className={`inline-block h-1.5 w-1.5 rounded-full ${
+                          portfolioHealth.score >= 88
+                            ? 'bg-emerald-300 shadow-[0_0_8px_#6EE7B7]'
+                            : portfolioHealth.score >= 68
+                              ? 'bg-amber-300 shadow-[0_0_8px_#FCD34D]'
+                              : 'bg-rose-300 shadow-[0_0_8px_#FDA4AF]'
+                        } ${isOnline ? 'animate-pulse' : ''}`}
+                        aria-hidden="true"
+                      />
+                      <span>{portfolioHealth.grade}</span>
+                    </p>
+                  </div>
+
+                  {/* Animated radial score ring */}
                   <button
                     type="button"
                     onClick={() => {
                       playTick();
                       setTab('seo');
                     }}
-                    aria-label="Open SEO and settings"
-                    className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-white/20 text-white hover:bg-white/30 transition-all hover:scale-105 active:scale-95 shrink-0"
+                    aria-label={`Portfolio health score ${portfolioHealth.score} percent. Open SEO and settings.`}
+                    className="relative flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-white/10 transition-transform hover:scale-105 active:scale-95"
                   >
-                    <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
+                    <svg className="h-14 w-14 -rotate-90" viewBox="0 0 56 56" aria-hidden="true">
+                      <circle
+                        cx="28"
+                        cy="28"
+                        r="23"
+                        fill="none"
+                        stroke="rgba(255,255,255,0.2)"
+                        strokeWidth="4"
+                      />
+                      <motion.circle
+                        cx="28"
+                        cy="28"
+                        r="23"
+                        fill="none"
+                        stroke={portfolioHealth.ringColor}
+                        strokeWidth="4"
+                        strokeLinecap="round"
+                        strokeDasharray={2 * Math.PI * 23}
+                        initial={{ strokeDashoffset: 2 * Math.PI * 23 }}
+                        animate={{
+                          strokeDashoffset: 2 * Math.PI * 23 * (1 - portfolioHealth.score / 100),
+                        }}
+                        transition={{ duration: 0.85, ease: [0.22, 1, 0.36, 1] }}
+                      />
+                    </svg>
+                    <span className="absolute font-display text-[13px] font-bold text-white tabular-nums">
+                      <AnimatedNumber value={portfolioHealth.score} />%
+                    </span>
                   </button>
                 </div>
 
-                <p className="mt-2 text-xs leading-relaxed text-white/85">
-                  Offline caching, real-time brief sync, SEO files, and Firestore security rules are active.
-                </p>
+                {/* Live 2x2 interactive diagnostics tray */}
+                <div className="mt-4 grid grid-cols-2 gap-1.5 rounded-2xl bg-[#0D2166]/35 p-1.5 backdrop-blur-sm border border-white/12">
+                  {portfolioHealth.checks.map((chk) => (
+                    <button
+                      key={chk.id}
+                      type="button"
+                      onClick={() => {
+                        playTick();
+                        chk.onClick();
+                      }}
+                      className="flex flex-col items-start rounded-xl px-2.5 py-2 text-left transition-colors hover:bg-white/12 active:scale-[0.97]"
+                    >
+                      <span className="flex w-full items-center justify-between gap-1 text-[10px] font-medium text-white/65">
+                        <span className="truncate">{chk.label}</span>
+                        <span
+                          className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                            chk.tone === 'ok' ? 'bg-emerald-300' : 'bg-amber-300'
+                          }`}
+                          aria-hidden="true"
+                        />
+                      </span>
+                      <span className="mt-0.5 text-[11.5px] font-semibold text-white truncate">
+                        {chk.detail}
+                      </span>
+                    </button>
+                  ))}
+                </div>
 
-                {/* Signature tilted white floating cards */}
-                <div className="mt-6 space-y-2.5">
+                {/* Signature tilted tactile white floating cards */}
+                <div className="mt-4 space-y-2">
                   <motion.button
-                    whileHover={{ rotate: 0, scale: 1.02 }}
+                    whileHover={{ rotate: 0, scale: 1.025, y: -1 }}
                     whileTap={{ scale: 0.97 }}
+                    transition={{ type: 'spring', stiffness: 460, damping: 28 }}
                     type="button"
-                    onClick={() => setTab('briefs')}
-                    className="w-full -rotate-2 rounded-2xl bg-white text-[#111116] px-4 py-3 flex items-center justify-between shadow-lg"
+                    onClick={() => {
+                      playTick();
+                      setTab('briefs');
+                    }}
+                    className="group w-full -rotate-[1.8deg] rounded-2xl bg-white text-[#111116] px-4 py-2.5 flex items-center justify-between shadow-[0_12px_24px_rgba(8,18,62,0.32)]"
                   >
-                    <span className="text-xs font-semibold">Priority briefs</span>
+                    <span className="flex items-center gap-2 text-xs font-semibold">
+                      <span>Priority briefs</span>
+                      <ArrowUpRight className="h-3.5 w-3.5 text-black/35 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-black/75" aria-hidden="true" />
+                    </span>
                     <span className="inline-flex h-6 min-w-[26px] items-center justify-center rounded-full bg-[#111116] text-white text-[11px] font-bold tabular-nums px-1.5">
                       {counts.urgentCount}
                     </span>
                   </motion.button>
                   <motion.button
-                    whileHover={{ rotate: 0, scale: 1.02 }}
+                    whileHover={{ rotate: 0, scale: 1.025, y: -1 }}
                     whileTap={{ scale: 0.97 }}
+                    transition={{ type: 'spring', stiffness: 460, damping: 28 }}
                     type="button"
-                    onClick={() => setTab('feedback')}
-                    className="w-full rotate-2 rounded-2xl bg-white/95 text-[#111116] px-4 py-3 flex items-center justify-between shadow-lg"
+                    onClick={() => {
+                      playTick();
+                      setTab('feedback');
+                    }}
+                    className="group w-full rotate-[1.8deg] rounded-2xl bg-white/95 text-[#111116] px-4 py-2.5 flex items-center justify-between shadow-[0_12px_24px_rgba(8,18,62,0.28)]"
                   >
-                    <span className="text-xs font-semibold">Unread feedback</span>
+                    <span className="flex items-center gap-2 text-xs font-semibold">
+                      <span>Unread feedback</span>
+                      <ArrowUpRight className="h-3.5 w-3.5 text-black/35 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-black/75" aria-hidden="true" />
+                    </span>
                     <span className="inline-flex h-6 min-w-[26px] items-center justify-center rounded-full bg-[#EA580C] text-white text-[11px] font-bold tabular-nums px-1.5">
                       {unreadFeedbackCount}
                     </span>
                   </motion.button>
                 </div>
+
+                {lastSyncedAt && (
+                  <p className="mt-3 text-center font-mono text-[10px] text-white/60 tabular-nums">
+                    Synced {formatCacheAge(lastSyncedAt)}
+                  </p>
+                )}
               </div>
             </div>
 
