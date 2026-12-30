@@ -20,6 +20,7 @@ const NAV_LINKS = [
 export const Navbar: React.FC<NavbarProps> = ({ onOpenCV }) => {
   const [scrolled, setScrolled] = useState(false);
   const [activeId, setActiveId] = useState<string>('top');
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const { scrollYProgress } = useScroll();
@@ -99,40 +100,69 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenCV }) => {
           </div>
         </a>
 
-        {/* Zone 2: Recessed neumorphic navigation dock with raised spring active pill */}
+        {/* Zone 2: Recessed neumorphic navigation dock with bold spring active & sliding hover pills */}
         <nav
           aria-label="Primary navigation"
+          onMouseLeave={() => setHoveredId(null)}
           className="hidden md:flex items-center gap-1 rounded-full neu-inset-sm p-1.5 text-[13.5px] font-semibold"
         >
           {NAV_LINKS.map((link) => {
             const isActive = activeId === link.id;
+            const isHovered = hoveredId === link.id;
+            const Icon = link.icon;
             return (
               <a
                 key={link.href}
                 href={link.href}
                 aria-current={isActive ? 'page' : undefined}
+                onMouseEnter={() => setHoveredId(link.id)}
+                onFocus={() => setHoveredId(link.id)}
+                onBlur={() => setHoveredId(null)}
                 onClick={() => handleLinkClick(link.id)}
-                className={`relative px-4 py-1.5 rounded-full whitespace-nowrap shrink-0 transition-colors duration-200 ${
-                  isActive
+                className={`group relative px-4 py-1.5 rounded-full whitespace-nowrap shrink-0 transition-all duration-200 ${
+                  isHovered
+                    ? 'text-white -translate-y-[1px]'
+                    : isActive
                     ? 'text-[#5B21B6] dark:text-white'
-                    : 'text-[#433E63] dark:text-[#AEA7CE] hover:text-[#110D2B] dark:hover:text-white'
+                    : 'text-[#433E63] dark:text-[#AEA7CE]'
                 }`}
               >
-                {isActive && (
+                {/* Unmistakable Sliding Magnetic Hover Pill */}
+                {isHovered && (
+                  <motion.span
+                    layoutId="nav-hover-pill"
+                    transition={{ type: 'spring', stiffness: 460, damping: 32 }}
+                    className="absolute inset-0 rounded-full bg-gradient-to-br from-[#6D28D9] via-[#7C3AED] to-[#EA580C] shadow-[0_8px_22px_rgba(109,40,217,0.42),0_0_16px_rgba(249,115,22,0.28),inset_0_1px_0_rgba(255,255,255,0.35)]"
+                  />
+                )}
+
+                {/* Active Resting Pill (shown when another item is not hovering on top of it) */}
+                {isActive && !isHovered && (
                   <motion.span
                     layoutId="nav-active-pill"
                     transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                    className="neu-raised-sm absolute inset-0 rounded-full border border-white/60 dark:border-white/10"
+                    className="neu-raised-sm absolute inset-0 rounded-full border border-white/70 dark:border-white/14"
                   />
                 )}
+
                 <span className="relative z-10 inline-flex items-center gap-1.5">
-                  {isActive && (
+                  <Icon
+                    className={`h-3.5 w-3.5 transition-all duration-200 ${
+                      isHovered
+                        ? 'text-[#FDE68A] scale-110'
+                        : isActive
+                        ? 'text-[#EA580C] dark:text-[#FB923C]'
+                        : 'opacity-55'
+                    }`}
+                    aria-hidden="true"
+                  />
+                  <span>{link.label}</span>
+                  {isActive && !isHovered && (
                     <span
-                      className="h-1.5 w-1.5 rounded-full bg-gradient-to-br from-[#FBBF24] to-[#EA580C] shadow-[0_0_6px_rgba(249,115,22,0.7)]"
+                      className="h-1.5 w-1.5 rounded-full bg-gradient-to-br from-[#FBBF24] to-[#EA580C] shadow-[0_0_6px_rgba(249,115,22,0.75)]"
                       aria-hidden="true"
                     />
                   )}
-                  <span>{link.label}</span>
                 </span>
               </a>
             );

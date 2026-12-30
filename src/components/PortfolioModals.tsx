@@ -38,6 +38,10 @@ import { playPop, playTick } from '../utils/sound';
 const KNOWN_TECH_LOGOS = new Set([
   'Flutter',
   'Kotlin',
+  'Android',
+  'Jetpack Compose',
+  'Room',
+  'Cryptography',
   'TypeScript',
   'Python',
   'Firebase',
