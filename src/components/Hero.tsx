@@ -1,0 +1,250 @@
+import React, { useState } from 'react';
+import { motion } from 'framer-motion';
+import {
+  ArrowRight,
+  ArrowUpRight,
+  Github,
+  Layers,
+  Sun,
+  Moon,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
+import { MagneticWrap } from './MagneticWrap';
+import { LiquidButton } from './LiquidButton';
+import { playPop, playPress, playTick } from '../utils/sound';
+
+const HERO_FULLBLEED_IMG = '/src/assets/images/hero_fullbleed_3d_1798628492151.jpg';
+
+interface HeroProps {
+  theme: 'light' | 'dark';
+  onToggleTheme: () => void;
+  soundOn: boolean;
+  onToggleSound: () => void;
+}
+
+const EASE_OUT_EXPO = [0.16, 1, 0.3, 1] as const;
+
+export const Hero: React.FC<HeroProps> = ({
+  theme,
+  onToggleTheme,
+  soundOn,
+  onToggleSound,
+}) => {
+  const [imgFailed, setImgFailed] = useState(false);
+
+  return (
+    <section
+      id="top"
+      className="relative overflow-hidden bg-[#F5F4FB] dark:bg-[#120D24] pt-5 pb-16 sm:pt-7 sm:pb-24 lg:pb-28 scroll-mt-20"
+    >
+      {/* Subtle ambient atmospheric warmth behind the 3D artwork */}
+      <div
+        className="pointer-events-none absolute inset-0 bg-[radial-gradient(48%_60%_at_76%_46%,rgba(249,115,22,0.09),transparent_65%),radial-gradient(44%_56%_at_64%_32%,rgba(124,58,237,0.10),transparent_68%)] dark:bg-[radial-gradient(48%_60%_at_76%_46%,rgba(249,115,22,0.14),transparent_65%),radial-gradient(48%_58%_at_68%_36%,rgba(124,58,237,0.22),transparent_70%)]"
+        aria-hidden="true"
+      />
+
+      {/* Main Content Container */}
+      <div className="relative z-10 mx-auto max-w-[1220px] px-6">
+        {/* Top Utility Bar */}
+        <motion.div
+          initial={{ opacity: 0, y: -6 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.45, ease: EASE_OUT_EXPO }}
+          className="flex flex-wrap items-center justify-between gap-4"
+        >
+          {/* Availability Lockup */}
+          <div className="inline-flex items-center gap-2.5 text-[13px] font-medium text-[#464264] dark:text-[#C5BFDF]">
+            <span className="relative flex h-2.5 w-2.5 shrink-0" aria-hidden="true">
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-500/45" />
+              <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.65)]" />
+            </span>
+            <span className="font-semibold text-[#23184E] dark:text-white">
+              Available for roles &amp; product builds
+            </span>
+            <span className="hidden sm:inline text-[var(--ink-muted)]" aria-hidden="true">
+              ·
+            </span>
+            <span className="hidden sm:inline text-[var(--ink-muted)]">
+              Harare, ZW &amp; remote
+            </span>
+          </div>
+
+          {/* Recessed Tactile Control Dock (Sound & Theme) */}
+          <div className="neu-inset-sm inline-flex items-center gap-1.5 rounded-full p-1">
+            <button
+              type="button"
+              onClick={() => {
+                playTick();
+                onToggleSound();
+              }}
+              aria-label={soundOn ? 'Mute tactile UI sounds' : 'Enable tactile UI sounds'}
+              aria-pressed={soundOn}
+              className="neu-raised-sm neu-raised-hover inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-semibold text-[var(--ink-secondary)] whitespace-nowrap shrink-0"
+            >
+              {soundOn ? (
+                <Volume2 className="h-3.5 w-3.5 text-[var(--accent-orange)]" aria-hidden="true" />
+              ) : (
+                <VolumeX className="h-3.5 w-3.5 text-[var(--ink-muted)]" aria-hidden="true" />
+              )}
+              <span>{soundOn ? 'Sound On' : 'Muted'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                playPop();
+                onToggleTheme();
+              }}
+              aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+              className="neu-raised-sm neu-raised-hover inline-flex h-8 w-8 items-center justify-center rounded-full text-[var(--ink-primary)] shrink-0"
+            >
+              {theme === 'dark' ? (
+                <Sun className="h-3.5 w-3.5 text-amber-400" aria-hidden="true" />
+              ) : (
+                <Moon className="h-3.5 w-3.5 text-[var(--accent-violet)]" aria-hidden="true" />
+              )}
+            </button>
+          </div>
+        </motion.div>
+
+        {/* Balanced 2-Column Hero Grid — full 3D illustration visible & properly scaled */}
+        <div className="mt-8 grid grid-cols-1 items-center gap-10 lg:mt-6 lg:grid-cols-[minmax(0,0.96fr)_minmax(0,1.04fr)] lg:gap-6 xl:gap-10">
+          {/* Left Typographic Column */}
+          <div className="max-w-[560px]">
+            <motion.h1
+              initial={{ opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.55, delay: 0.06, ease: EASE_OUT_EXPO }}
+              className="font-display font-extrabold text-[#110D2B] dark:text-white leading-[1.01] tracking-[-0.036em]"
+              style={{
+                fontSize: 'clamp(2.8rem, 5vw, 4.4rem)',
+              }}
+            >
+              Praise Masunga
+              <span
+                className="mt-3.5 block font-bold leading-[1.18] tracking-[-0.022em]"
+                style={{ fontSize: 'clamp(1.42rem, 2.35vw, 2.05rem)' }}
+              >
+                <span className="text-[#5B21B6] dark:text-[#A78BFA]">Software Engineer</span>
+                <span className="text-[#110D2B]/75 dark:text-white/80"> &amp; </span>
+                <span className="relative inline-block text-[#EA580C] dark:text-[#FB923C]">
+                  Product Builder
+                  <svg
+                    viewBox="0 0 260 14"
+                    fill="none"
+                    xmlns="http://www.w3.org/2000/svg"
+                    className="absolute -bottom-2 left-0 w-full h-3 pointer-events-none"
+                    aria-hidden="true"
+                  >
+                    <motion.path
+                      d="M3 10.5C68 3.5 168 1.8 257 7.5"
+                      stroke="currentColor"
+                      strokeWidth="3.75"
+                      strokeLinecap="round"
+                      initial={{ pathLength: 0, opacity: 0 }}
+                      animate={{ pathLength: 1, opacity: 1 }}
+                      transition={{ duration: 0.72, delay: 0.34, ease: EASE_OUT_EXPO }}
+                    />
+                  </svg>
+                </span>
+              </span>
+            </motion.h1>
+
+            <motion.p
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.52, delay: 0.14, ease: EASE_OUT_EXPO }}
+              className="mt-6 max-w-[43ch] text-[16px] sm:text-[17.5px] leading-[1.68] text-[#353252] dark:text-[#C8C2E4]"
+            >
+              I design, build, and ship{' '}
+              <strong className="font-semibold text-[#110D2B] dark:text-white">
+                mobile apps, web platforms, and developer tools
+              </strong>{' '}
+              that solve everyday problems across Zimbabwe and beyond.
+            </motion.p>
+
+            {/* Golden-Ring & Liquid Water-Fill Tactile CTA Row */}
+            <motion.div
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.52, delay: 0.22, ease: EASE_OUT_EXPO }}
+              className="mt-8 flex flex-wrap items-center gap-3.5"
+            >
+              <MagneticWrap strength={0.2}>
+                <LiquidButton
+                  href="#contact"
+                  variant="gold"
+                  surface="auto"
+                  onClick={() => playPress()}
+                  className="px-7 py-3.5 text-sm"
+                >
+                  <span>Work With Me</span>
+                  <ArrowRight
+                    className="liquid-accent-icon h-4 w-4 group-hover:translate-x-0.5"
+                    aria-hidden="true"
+                  />
+                </LiquidButton>
+              </MagneticWrap>
+
+              <MagneticWrap strength={0.16}>
+                <LiquidButton
+                  href="#projects"
+                  variant="violet"
+                  surface="auto"
+                  onClick={() => playTick()}
+                  className="px-6 py-3.5 text-sm"
+                >
+                  <Layers
+                    className="liquid-accent-icon h-4 w-4 group-hover:-translate-y-0.5"
+                    aria-hidden="true"
+                  />
+                  <span>View Projects</span>
+                </LiquidButton>
+              </MagneticWrap>
+
+              <MagneticWrap strength={0.16}>
+                <LiquidButton
+                  href="https://github.com/PraiseTechzw"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  variant="violet"
+                  surface="auto"
+                  onClick={() => playTick()}
+                  className="px-5 py-3.5 text-sm"
+                >
+                  <Github className="h-4 w-4" aria-hidden="true" />
+                  <span>GitHub</span>
+                  <ArrowUpRight
+                    className="h-3.5 w-3.5 opacity-70 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:opacity-100"
+                    aria-hidden="true"
+                  />
+                </LiquidButton>
+              </MagneticWrap>
+            </motion.div>
+          </div>
+
+          {/* Right Column: Complete 3D Workstation Illustration — zero cropping of outer tiles, cubes, headphones, or ribbon */}
+          {!imgFailed && (
+            <motion.div
+              initial={{ opacity: 0, x: 18, y: 8 }}
+              animate={{ opacity: 1, x: 0, y: 0 }}
+              transition={{ duration: 0.72, delay: 0.12, ease: EASE_OUT_EXPO }}
+              className="mx-auto w-full max-w-[560px] lg:max-w-[580px] xl:max-w-[610px] lg:ml-auto lg:mr-0 rounded-[28px] neu-raised p-2 lg:rounded-none lg:bg-transparent lg:shadow-none lg:p-0 dark:lg:rounded-[32px] dark:lg:bg-[#1a1332] dark:lg:p-2 dark:lg:shadow-[-6px_-6px_18px_rgba(96,76,172,0.22),10px_14px_34px_rgba(3,1,12,0.72)]"
+            >
+              <div className="relative w-full aspect-[1.06/1] overflow-hidden rounded-[22px] lg:rounded-none dark:lg:rounded-[26px] lg:[mask-image:linear-gradient(90deg,transparent_0%,black_12%,black_100%)] lg:[-webkit-mask-image:linear-gradient(90deg,transparent_0%,black_12%,black_100%)] dark:lg:[mask-image:none] dark:lg:[-webkit-mask-image:none]">
+                <img
+                  src={HERO_FULLBLEED_IMG}
+                  alt="3D studio illustration of PraiseTechzw software engineering workstation featuring laptop, code and AI tiles, cloud, mobile, plant, amber cubes, and headphones"
+                  referrerPolicy="no-referrer"
+                  onError={() => setImgFailed(true)}
+                  className="pointer-events-none absolute right-0 top-1/2 -translate-y-1/2 w-[178%] max-w-none h-auto select-none dark:brightness-[0.98]"
+                />
+              </div>
+            </motion.div>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+};

@@ -1,0 +1,43 @@
+name: ✨ Feature Request
+description: Suggest a new feature or improvement for the PraiseTechzw portfolio site.
+title: "[Feature] "
+labels: ["enhancement", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for suggesting an improvement! Please describe the feature you'd like to see.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Is your feature request related to a problem?
+      description: A clear description of what the problem is.
+      placeholder: I'm always frustrated when [...]
+    validations:
+      required: false
+
+  - type: textarea
+    id: solution
+    attributes:
+      label: Describe the solution you'd like
+      description: A clear description of what you want to happen.
+      placeholder: I'd like to see [...]
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Describe alternatives you've considered
+      placeholder: A clear description of any alternative solutions or features you've considered...
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: will-implement
+    attributes:
+      label: Are you willing to implement this?
+      options:
+        - label: I'd like to submit a pull request for this
+          required: false

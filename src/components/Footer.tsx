@@ -1,0 +1,256 @@
+import React, { useState } from 'react';
+import {
+  Mail,
+  Copy,
+  Check,
+  ArrowUp,
+  ArrowUpRight,
+  FileDown,
+  MapPin,
+} from 'lucide-react';
+import { BrandMark } from './BrandMark';
+import { MagneticWrap } from './MagneticWrap';
+import { LiquidButton } from './LiquidButton';
+import { SocialIcon } from './SocialIcons';
+import { SOCIAL_LINKS } from '../data/portfolio';
+import { playPop, playPress, playTick } from '../utils/sound';
+
+const CONTACT_EMAIL = 'praisetechzw@gmail.com';
+
+interface FooterProps {
+  onOpenCV?: () => void;
+}
+
+export const Footer: React.FC<FooterProps> = ({ onOpenCV }) => {
+  const [copied, setCopied] = useState(false);
+
+  const handleCopyEmail = async () => {
+    playPop();
+    try {
+      await navigator.clipboard.writeText(CONTACT_EMAIL);
+    } catch {
+      // Clipboard may be restricted inside some frames
+    }
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 2200);
+  };
+
+  const scrollToTop = () => {
+    playTick();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  return (
+    <footer
+      id="contact"
+      className="relative overflow-hidden bg-[var(--band-bg)] pt-6 pb-12 sm:pt-8 sm:pb-14 text-[var(--band-ink-muted)] scroll-mt-20"
+    >
+      {/* Subtle hairline gradient separator matching the showcase band */}
+      <div
+        className="pointer-events-none mx-auto mb-10 sm:mb-12 h-px max-w-[1220px] px-6"
+        aria-hidden="true"
+      >
+        <div className="h-full w-full bg-gradient-to-r from-transparent via-violet-400/28 to-transparent" />
+      </div>
+
+      {/* Quiet ambient atmospheric glow anchored behind the contact deck */}
+      <div
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-[360px] bg-[radial-gradient(50%_65%_at_18%_75%,rgba(109,40,217,0.16),transparent_68%),radial-gradient(45%_60%_at_84%_65%,rgba(234,88,12,0.10),transparent_65%)]"
+        aria-hidden="true"
+      />
+
+      <div className="relative z-10 mx-auto max-w-[1220px] px-6">
+        {/* Sculpted Neumorphic Contact Deck */}
+        <div className="neu-band-raised rounded-[28px] border border-white/[0.08] p-7 sm:p-10 lg:p-12">
+          <div className="flex flex-col gap-8 lg:flex-row lg:items-center lg:justify-between">
+            {/* Left Heading Block */}
+            <div className="max-w-[500px]">
+              <p className="font-mono text-[11px] font-medium uppercase tracking-[0.18em] text-[#FB923C]">
+                Get in touch
+              </p>
+              <h2
+                className="mt-2.5 font-display font-extrabold text-white leading-[1.08]"
+                style={{ fontSize: 'clamp(1.65rem, 3vw, 2.35rem)' }}
+              >
+                Let’s build something worth using.
+              </h2>
+              <p className="mt-3 text-sm sm:text-[15px] leading-[1.65] text-[var(--band-ink-muted)]">
+                Open to software engineering roles, mobile apps, and web product builds.
+                Reach out by email or connect on LinkedIn, GitHub, and social channels below.
+              </p>
+            </div>
+
+            {/* Right Tactile Action Cluster */}
+            <div className="flex flex-col gap-3.5 sm:items-start lg:items-end">
+              <div className="flex flex-wrap items-center gap-3">
+                <MagneticWrap strength={0.18}>
+                  <LiquidButton
+                    href={`mailto:${CONTACT_EMAIL}`}
+                    variant="gold"
+                    surface="band"
+                    onClick={() => playPress()}
+                    className="px-6 py-3 text-sm"
+                  >
+                    <Mail className="liquid-accent-icon h-4 w-4" aria-hidden="true" />
+                    <span>Email Praise</span>
+                    <ArrowUpRight
+                      className="h-4 w-4 opacity-80 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:opacity-100"
+                      aria-hidden="true"
+                    />
+                  </LiquidButton>
+                </MagneticWrap>
+
+                <MagneticWrap strength={0.14}>
+                  <LiquidButton
+                    href="https://www.linkedin.com/in/praisemasunga/"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    variant="violet"
+                    surface="band"
+                    onClick={() => playTick()}
+                    className="px-5 py-3 text-sm"
+                  >
+                    <SocialIcon platform="linkedin" className="h-4 w-4" />
+                    <span>LinkedIn</span>
+                  </LiquidButton>
+                </MagneticWrap>
+              </div>
+
+              {/* Recessed Copyable Email Well */}
+              <div className="neu-band-inset-sm inline-flex w-full sm:w-auto items-center justify-between gap-3 rounded-full border border-white/[0.06] py-1.5 pl-4 pr-1.5">
+                <span className="font-mono text-xs text-[var(--band-ink)] truncate select-all">
+                  {CONTACT_EMAIL}
+                </span>
+                <button
+                  type="button"
+                  onClick={handleCopyEmail}
+                  aria-label={copied ? 'Email copied' : 'Copy email address'}
+                  className="neu-band-raised-sm inline-flex items-center gap-1.5 rounded-full border border-white/10 px-3 py-1.5 text-[11px] font-semibold text-white hover:border-orange-400/40 shrink-0"
+                >
+                  {copied ? (
+                    <>
+                      <Check className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
+                      <span className="text-emerald-300">Copied</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3.5 w-3.5 text-[var(--band-ink-muted)]" aria-hidden="true" />
+                      <span>Copy</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Connected Social Profiles Strip */}
+          <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-white/[0.07] pt-6">
+            <span className="font-mono text-[11px] uppercase tracking-[0.16em] text-[var(--band-ink-muted)]">
+              Find Praise online
+            </span>
+            <div className="flex flex-wrap items-center gap-2.5">
+              {SOCIAL_LINKS.map((social) => (
+                <a
+                  key={social.id}
+                  href={social.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => playTick()}
+                  aria-label={`${social.label} (${social.handle})`}
+                  className={`neu-band-raised-sm inline-flex items-center gap-2 rounded-full border border-white/10 px-3.5 py-2 text-xs font-semibold text-[var(--band-ink)] ${social.hoverClass}`}
+                >
+                  <SocialIcon platform={social.id} className="h-3.5 w-3.5 shrink-0" />
+                  <span>{social.label}</span>
+                </a>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* Clean Lower Utility Bar */}
+        <div className="mt-10 flex flex-col items-center justify-between gap-6 border-t border-white/[0.07] pt-8 md:flex-row">
+          {/* Brand Lockup */}
+          <a
+            href="#top"
+            onClick={(e) => {
+              e.preventDefault();
+              scrollToTop();
+            }}
+            className="flex items-center gap-3 text-white shrink-0 group"
+          >
+            <BrandMark size={38} />
+            <div className="flex flex-col leading-none">
+              <span className="font-display text-[15px] font-extrabold tracking-tight group-hover:text-[#FDBA74] transition-colors">
+                PraiseTechzw
+              </span>
+              <span className="mt-1 text-[11px] font-medium text-[var(--band-ink-muted)]">
+                by Praise Masunga
+              </span>
+            </div>
+          </a>
+
+          {/* Primary Footer Navigation */}
+          <nav
+            aria-label="Footer navigation"
+            className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs sm:text-[13px] font-medium"
+          >
+            <a
+              href="#top"
+              onClick={() => playTick()}
+              className="text-[var(--band-ink-muted)] transition-colors hover:text-white"
+            >
+              Home
+            </a>
+            <a
+              href="#projects"
+              onClick={() => playTick()}
+              className="text-[var(--band-ink-muted)] transition-colors hover:text-white"
+            >
+              Projects
+            </a>
+            <a
+              href="#technologies"
+              onClick={() => playTick()}
+              className="text-[var(--band-ink-muted)] transition-colors hover:text-white"
+            >
+              Technologies
+            </a>
+            {onOpenCV && (
+              <button
+                type="button"
+                onClick={() => {
+                  playPop();
+                  onOpenCV();
+                }}
+                className="inline-flex items-center gap-1.5 text-[var(--band-ink-muted)] transition-colors hover:text-[#FB923C]"
+              >
+                <FileDown className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Download CV</span>
+              </button>
+            )}
+          </nav>
+
+          {/* Location, Copyright & Tactile Back-to-Top */}
+          <div className="flex items-center gap-4 text-xs text-[var(--band-ink-muted)] shrink-0">
+            <span className="hidden sm:inline-flex items-center gap-1.5">
+              <MapPin className="h-3.5 w-3.5 text-[#A78BFA]" aria-hidden="true" />
+              <span>Harare, Zimbabwe</span>
+            </span>
+            <span className="hidden sm:inline text-white/20" aria-hidden="true">
+              ·
+            </span>
+            <span className="tabular-nums">© 2026 PraiseTechzw</span>
+            <button
+              type="button"
+              onClick={scrollToTop}
+              aria-label="Back to top"
+              className="neu-band-raised-sm ml-1 inline-flex h-10 w-10 items-center justify-center rounded-full border border-white/10 text-white hover:border-orange-400/50 hover:text-[#FB923C]"
+            >
+              <ArrowUp className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      </div>
+    </footer>
+  );
+};

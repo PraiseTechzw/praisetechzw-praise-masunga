@@ -1,0 +1,12 @@
+# Code owners for the PraiseTechzw portfolio repository
+
+# Default owners for everything
+*       @PraiseTechzw
+
+# Documentation and community files
+.github/        @PraiseTechzw
+README.md       @PraiseTechzw
+LICENSE         @PraiseTechzw
+
+# Source code
+src/            @PraiseTechzw
