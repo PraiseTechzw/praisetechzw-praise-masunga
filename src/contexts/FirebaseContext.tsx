@@ -1,0 +1,141 @@
+import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
+import {
+  User,
+  onAuthStateChanged,
+  signInWithPopup,
+  signOut,
+} from 'firebase/auth';
+import { doc, getDoc } from 'firebase/firestore';
+import {
+  auth,
+  db,
+  googleProvider,
+  BOOTSTRAPPED_ADMIN_EMAIL,
+  testConnection,
+} from '../lib/firebase';
+
+interface FirebaseContextValue {
+  user: User | null;
+  authReady: boolean;
+  isAdmin: boolean;
+  adminChecking: boolean;
+  authError: string | null;
+  dbConnected: boolean;
+  signInWithGoogle: () => Promise<void>;
+  signOutUser: () => Promise<void>;
+  clearAuthError: () => void;
+}
+
+const FirebaseContext = createContext<FirebaseContextValue | undefined>(undefined);
+
+export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [user, setUser] = useState<User | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [adminChecking, setAdminChecking] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [dbConnected, setDbConnected] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    testConnection().then((ok) => {
+      if (active) setDbConnected(ok);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, async (nextUser) => {
+      setUser(nextUser);
+      setAuthError(null);
+
+      if (!nextUser) {
+        setIsAdmin(false);
+        setAdminChecking(false);
+        setAuthReady(true);
+        return;
+      }
+
+      const verifiedEmail =
+        nextUser.emailVerified &&
+        nextUser.email?.toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase();
+
+      if (verifiedEmail) {
+        setIsAdmin(true);
+        setAdminChecking(false);
+        setAuthReady(true);
+        return;
+      }
+
+      setAdminChecking(true);
+      try {
+        const snap = await getDoc(doc(db, 'admins', nextUser.uid));
+        setIsAdmin(snap.exists() && nextUser.emailVerified);
+      } catch {
+        setIsAdmin(false);
+      } finally {
+        setAdminChecking(false);
+        setAuthReady(true);
+      }
+    });
+
+    return unsubscribe;
+  }, []);
+
+  const signInWithGoogle = useCallback(async () => {
+    setAuthError(null);
+    try {
+      await signInWithPopup(auth, googleProvider);
+    } catch (error) {
+      const code = (error as { code?: string })?.code ?? '';
+      if (code === 'auth/popup-closed-by-user') {
+        setAuthError('Sign-in popup was closed before completing.');
+      } else if (code === 'auth/popup-blocked') {
+        setAuthError('Browser blocked the sign-in popup. Please allow popups for this site.');
+      } else {
+        setAuthError(
+          error instanceof Error ? error.message : 'Unable to sign in with Google right now.'
+        );
+      }
+    }
+  }, []);
+
+  const signOutUser = useCallback(async () => {
+    setAuthError(null);
+    try {
+      await signOut(auth);
+    } catch (error) {
+      setAuthError(error instanceof Error ? error.message : 'Sign out failed.');
+    }
+  }, []);
+
+  const clearAuthError = useCallback(() => setAuthError(null), []);
+
+  return (
+    <FirebaseContext.Provider
+      value={{
+        user,
+        authReady,
+        isAdmin,
+        adminChecking,
+        authError,
+        dbConnected,
+        signInWithGoogle,
+        signOutUser,
+        clearAuthError,
+      }}
+    >
+      {children}
+    </FirebaseContext.Provider>
+  );
+};
+
+export function useFirebase() {
+  const ctx = useContext(FirebaseContext);
+  if (!ctx) {
+    throw new Error('useFirebase must be used inside a FirebaseProvider');
+  }
+  return ctx;
+}

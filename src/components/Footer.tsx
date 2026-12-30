@@ -7,6 +7,7 @@ import {
   ArrowUpRight,
   FileDown,
   MapPin,
+  ShieldCheck,
 } from 'lucide-react';
 import { BrandMark } from './BrandMark';
 import { MagneticWrap } from './MagneticWrap';
@@ -20,9 +21,14 @@ const CONTACT_EMAIL = 'praisetechzw@gmail.com';
 interface FooterProps {
   onOpenCV?: () => void;
   onStartProject?: () => void;
+  onOpenAdmin?: () => void;
 }
 
-export const Footer: React.FC<FooterProps> = ({ onOpenCV, onStartProject }) => {
+export const Footer: React.FC<FooterProps> = ({
+  onOpenCV,
+  onStartProject,
+  onOpenAdmin,
+}) => {
   const [copied, setCopied] = useState(false);
 
   const handleCopyEmail = async () => {
@@ -246,6 +252,24 @@ export const Footer: React.FC<FooterProps> = ({ onOpenCV, onStartProject }) => {
                 <span>Download CV</span>
                 <span
                   className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] origin-left scale-x-0 rounded-full bg-[#EA580C] transition-transform duration-250 ease-out group-hover:scale-x-100"
+                  aria-hidden="true"
+                />
+              </button>
+            )}
+            {onOpenAdmin && (
+              <button
+                type="button"
+                onClick={() => {
+                  playTick();
+                  onOpenAdmin();
+                }}
+                aria-label="Open admin dashboard"
+                className="group relative inline-flex items-center gap-1.5 py-1 text-[var(--band-ink-muted)]/80 transition-colors hover:text-[#A78BFA]"
+              >
+                <ShieldCheck className="h-3.5 w-3.5 transition-transform duration-200 group-hover:scale-110" aria-hidden="true" />
+                <span>Admin</span>
+                <span
+                  className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] origin-left scale-x-0 rounded-full bg-[#6D28D9] transition-transform duration-250 ease-out group-hover:scale-x-100"
                   aria-hidden="true"
                 />
               </button>

@@ -24,6 +24,7 @@ import {
 import { LiquidButton } from './LiquidButton';
 import { Tooltip } from './Tooltip';
 import { playChime, playClose, playHover, playOpen, playPop, playPress, playTick } from '../utils/sound';
+import { submitProjectBriefToFirestore } from '../lib/adminData';
 
 const CONTACT_EMAIL = 'praisetechzw@gmail.com';
 const BRIEFS_STORAGE_KEY = 'praisetechzw-project-briefs';
@@ -271,6 +272,23 @@ export const StartProjectModal: React.FC<StartProjectModalProps> = ({
     } catch {
       // Ignore storage quota issues
     }
+    // Persist directly to Firestore so the Admin Dashboard receives it immediately
+    submitProjectBriefToFirestore({
+      briefCode: brief.id,
+      projectType: brief.projectType,
+      features: brief.features,
+      timeline: brief.timeline,
+      budget: brief.budget,
+      referenceProject: brief.referenceProject,
+      summary: brief.summary,
+      clientName: brief.name,
+      clientEmail: brief.email,
+      organization: brief.organization,
+      phone: brief.phone,
+      contactMethod: brief.contactMethod,
+    }).catch(() => {
+      // Local receipt remains saved even if offline
+    });
     playChime();
     setViewMode('submitted');
   };

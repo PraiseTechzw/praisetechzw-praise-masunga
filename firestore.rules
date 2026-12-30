@@ -1,0 +1,281 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net — default deny all unmatched paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ───────────────────────────────────────────────────────────────
+    // Reusable Hardened Primitives
+    // ───────────────────────────────────────────────────────────────
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerified() && request.auth.token.email == 'praisetechzw04@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidEmail(val) {
+      return isValidString(val, 3, 160) && val.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$');
+    }
+
+    function isValidStringList(listVal, maxItems) {
+      return listVal is list
+        && listVal.size() <= maxItems
+        && (listVal.size() == 0 || listVal[0] is string);
+    }
+
+    // ───────────────────────────────────────────────────────────────
+    // Entity Validation Blueprints (Anti-Update-Gap)
+    // ───────────────────────────────────────────────────────────────
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['email', 'role', 'createdAt'])
+        && data.keys().hasOnly(['email', 'displayName', 'role', 'createdAt'])
+        && isValidEmail(data.email)
+        && (!('displayName' in data) || isValidString(data.displayName, 0, 100))
+        && (data.role == 'admin' || data.role == 'owner')
+        && data.createdAt is timestamp;
+    }
+
+    function isValidProjectBrief(data) {
+      return data.keys().hasAll([
+          'briefCode',
+          'projectType',
+          'features',
+          'timeline',
+          'budget',
+          'referenceProject',
+          'summary',
+          'clientName',
+          'clientEmail',
+          'organization',
+          'phone',
+          'contactMethod',
+          'status',
+          'priority',
+          'adminNotes',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'briefCode',
+          'projectType',
+          'features',
+          'timeline',
+          'budget',
+          'referenceProject',
+          'summary',
+          'clientName',
+          'clientEmail',
+          'organization',
+          'phone',
+          'contactMethod',
+          'status',
+          'priority',
+          'adminNotes',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidString(data.briefCode, 3, 32)
+        && data.briefCode.matches('^[A-Z0-9\\-]+$')
+        && isValidString(data.projectType, 2, 80)
+        && isValidStringList(data.features, 12)
+        && isValidString(data.timeline, 2, 60)
+        && isValidString(data.budget, 2, 60)
+        && isValidString(data.referenceProject, 0, 80)
+        && isValidString(data.summary, 0, 2000)
+        && isValidString(data.clientName, 1, 100)
+        && isValidEmail(data.clientEmail)
+        && isValidString(data.organization, 0, 120)
+        && isValidString(data.phone, 0, 40)
+        && (data.contactMethod == 'Email' || data.contactMethod == 'WhatsApp / Phone' || data.contactMethod == 'Either')
+        && (data.status == 'new' || data.status == 'reviewing' || data.status == 'in_progress' || data.status == 'completed' || data.status == 'archived')
+        && (data.priority == 'normal' || data.priority == 'high' || data.priority == 'urgent')
+        && isValidString(data.adminNotes, 0, 1500)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidManagedProject(data) {
+      return data.keys().hasAll([
+          'name',
+          'subtitle',
+          'category',
+          'group',
+          'status',
+          'year',
+          'summary',
+          'stack',
+          'liveUrl',
+          'published',
+          'featured',
+          'ownerId',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'name',
+          'subtitle',
+          'category',
+          'group',
+          'status',
+          'year',
+          'summary',
+          'stack',
+          'liveUrl',
+          'published',
+          'featured',
+          'ownerId',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidString(data.name, 1, 100)
+        && isValidString(data.subtitle, 1, 120)
+        && (data.category == 'Apps' || data.category == 'Games' || data.category == 'AI' || data.category == 'Web')
+        && (data.group == 'product' || data.group == 'platform')
+        && (data.status == 'Live' || data.status == 'Beta' || data.status == 'In Progress' || data.status == 'Demo' || data.status == 'Release')
+        && isValidString(data.year, 4, 10)
+        && isValidString(data.summary, 1, 600)
+        && isValidStringList(data.stack, 10)
+        && isValidString(data.liveUrl, 0, 240)
+        && data.published is bool
+        && data.featured is bool
+        && isValidString(data.ownerId, 1, 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidActivityLog(data) {
+      return data.keys().hasAll(['action', 'target', 'kind', 'actorEmail', 'createdAt'])
+        && data.keys().hasOnly(['action', 'target', 'kind', 'actorEmail', 'createdAt'])
+        && isValidString(data.action, 1, 80)
+        && isValidString(data.target, 1, 120)
+        && (data.kind == 'brief' || data.kind == 'project' || data.kind == 'system' || data.kind == 'auth')
+        && isValidString(data.actorEmail, 0, 160)
+        && data.createdAt is timestamp;
+    }
+
+    // ───────────────────────────────────────────────────────────────
+    // Collection Rules
+    // ───────────────────────────────────────────────────────────────
+
+    // Admin RBAC registry — strictly admin managed, no self-elevation
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && (isAdmin() || (isVerified() && request.auth.uid == adminUid));
+      allow list: if isAdmin();
+      allow create: if isValidId(adminUid)
+        && isAdmin()
+        && isValidAdminUser(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(adminUid)
+        && isAdmin()
+        && isValidAdminUser(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role']);
+      allow delete: if isValidId(adminUid) && isAdmin() && adminUid != request.auth.uid;
+    }
+
+    // Project briefs — public create with safe defaults; PII read/manage strictly admin-only
+    match /projectBriefs/{briefId} {
+      allow get: if isValidId(briefId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(briefId)
+        && isValidProjectBrief(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() || (
+            incoming().status == 'new'
+            && incoming().priority == 'normal'
+            && incoming().adminNotes == ''
+          )
+        );
+      allow update: if isValidId(briefId)
+        && isValidProjectBrief(incoming())
+        && isAdmin()
+        && incoming().createdAt == existing().createdAt
+        && incoming().briefCode == existing().briefCode
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'status',
+          'priority',
+          'adminNotes',
+          'updatedAt'
+        ]);
+      allow delete: if isValidId(briefId) && isAdmin();
+    }
+
+    // Managed portfolio projects — public reads published only; admin manages all
+    match /managedProjects/{projectId} {
+      allow get: if isValidId(projectId) && (existing().published == true || isAdmin());
+      allow list: if resource.data.published == true || isAdmin();
+      allow create: if isValidId(projectId)
+        && isAdmin()
+        && isValidManagedProject(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(projectId)
+        && isValidManagedProject(incoming())
+        && isAdmin()
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name',
+          'subtitle',
+          'category',
+          'group',
+          'status',
+          'year',
+          'summary',
+          'stack',
+          'liveUrl',
+          'published',
+          'featured',
+          'updatedAt'
+        ]);
+      allow delete: if isValidId(projectId) && isAdmin();
+    }
+
+    // Admin activity logs — immutable audit feed
+    match /activityLogs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(logId)
+        && isAdmin()
+        && isValidActivityLog(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(logId) && isAdmin();
+    }
+  }
+}

@@ -1,0 +1,266 @@
+{
+  "entities": {
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized administrator allowed to manage briefs, projects, and activity logs.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 160,
+          "description": "Verified Google account email."
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Display name of the administrator."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "owner"],
+          "description": "RBAC role label."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        }
+      },
+      "required": ["email", "role", "createdAt"]
+    },
+    "ProjectBrief": {
+      "title": "ProjectBrief",
+      "description": "Client inquiry submitted through the digital Start a Project wizard.",
+      "type": "object",
+      "properties": {
+        "briefCode": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 32,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "projectType": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "features": {
+          "type": "array",
+          "description": "Selected scope features (bounded to max 12 items)."
+        },
+        "timeline": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "budget": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "referenceProject": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "summary": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "clientName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "clientEmail": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 160,
+          "pattern": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$"
+        },
+        "organization": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "contactMethod": {
+          "type": "string",
+          "enum": ["Email", "WhatsApp / Phone", "Either"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["new", "reviewing", "in_progress", "completed", "archived"]
+        },
+        "priority": {
+          "type": "string",
+          "enum": ["normal", "high", "urgent"]
+        },
+        "adminNotes": {
+          "type": "string",
+          "maxLength": 1500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "briefCode",
+        "projectType",
+        "features",
+        "timeline",
+        "budget",
+        "referenceProject",
+        "summary",
+        "clientName",
+        "clientEmail",
+        "organization",
+        "phone",
+        "contactMethod",
+        "status",
+        "priority",
+        "adminNotes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ManagedProject": {
+      "title": "ManagedProject",
+      "description": "Portfolio project record managed by an administrator from the dashboard.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "subtitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Apps", "Games", "AI", "Web"]
+        },
+        "group": {
+          "type": "string",
+          "enum": ["product", "platform"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Live", "Beta", "In Progress", "Demo", "Release"]
+        },
+        "year": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 10
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 600
+        },
+        "stack": {
+          "type": "array",
+          "description": "Technologies used (max 10 items)."
+        },
+        "liveUrl": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "published": {
+          "type": "boolean"
+        },
+        "featured": {
+          "type": "boolean"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "name",
+        "subtitle",
+        "category",
+        "group",
+        "status",
+        "year",
+        "summary",
+        "stack",
+        "liveUrl",
+        "published",
+        "featured",
+        "ownerId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "Immutable admin dashboard event record.",
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "target": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["brief", "project", "system", "auth"]
+        },
+        "actorEmail": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["action", "target", "kind", "actorEmail", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Admin RBAC registry controlling dashboard access."
+    },
+    "/projectBriefs/{briefId}": {
+      "schema": { "$ref": "#/entities/ProjectBrief" },
+      "description": "Client project briefs submitted from the portfolio Start a Project flow."
+    },
+    "/managedProjects/{projectId}": {
+      "schema": { "$ref": "#/entities/ManagedProject" },
+      "description": "Portfolio project records editable by administrators."
+    },
+    "/activityLogs/{logId}": {
+      "schema": { "$ref": "#/entities/ActivityLog" },
+      "description": "Audit and activity feed for the admin dashboard."
+    }
+  }
+}
