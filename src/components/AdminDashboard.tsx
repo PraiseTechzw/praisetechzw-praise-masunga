@@ -34,6 +34,7 @@ import {
   Phone,
   Rocket,
   CloudUpload,
+  FolderKanban,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -91,12 +92,20 @@ import { GitHubPanel } from './admin/GitHubPanel';
 import { SeoSettingsPanel } from './admin/SeoSettingsPanel';
 import { CvEditorPanel } from './admin/CvEditorPanel';
 import { FeedbackPanel } from './admin/FeedbackPanel';
+import { ProjectWorkspacePanel } from './admin/ProjectWorkspacePanel';
+import {
+  WorkspaceProject,
+  WorkspaceTask,
+  subscribeWorkspaceProjects,
+  subscribeWorkspaceTasks,
+} from '../lib/workspaceData';
 import { AdminAuthGate, AdminAuthLoading } from './admin/AdminAuthGate';
 import { BrandMark } from './BrandMark';
 import { playChime, playClose, playOpen, playPop, playPress, playTick } from '../utils/sound';
 
 type AdminTab =
   | 'overview'
+  | 'workspace'
   | 'traffic'
   | 'briefs'
   | 'feedback'
@@ -218,6 +227,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
   const [briefs, setBriefs] = useState<CloudProjectBrief[]>([]);
   const [feedbackItems, setFeedbackItems] = useState<UserFeedbackRecord[]>([]);
   const [managedProjects, setManagedProjects] = useState<ManagedProjectRecord[]>([]);
+  const [workspaceProjects, setWorkspaceProjects] = useState<WorkspaceProject[]>([]);
+  const [workspaceTasks, setWorkspaceTasks] = useState<WorkspaceTask[]>([]);
   const [logs, setLogs] = useState<ActivityLogRecord[]>([]);
   const [trafficEvents, setTrafficEvents] = useState<TrafficEventRecord[]>([]);
   const [siteSettings, setSiteSettings] = useState<SiteSettings>(DEFAULT_SITE_SETTINGS);
@@ -436,9 +447,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
       setFeedbackItems(items);
     });
 
+    const unsubWsProjects = subscribeWorkspaceProjects((items) => {
+      setWorkspaceProjects(items);
+    });
+    const unsubWsTasks = subscribeWorkspaceTasks((items) => {
+      setWorkspaceTasks(items);
+    });
+
     return () => {
       unsubBriefs();
       unsubFeedback();
+      unsubWsProjects();
+      unsubWsTasks();
     };
   }, [authReady, isAdmin, showToast]);
 
@@ -1090,8 +1110,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
     loadAll,
   ]);
 
+  const openWorkspaceTasksCount = useMemo(
+    () => workspaceTasks.filter((t) => t.status !== 'done').length,
+    [workspaceTasks]
+  );
+
   const navItems: Array<{ id: AdminTab; label: string; Icon: React.FC<{ className?: string }>; badge?: number }> = [
     { id: 'overview', label: 'Overview', Icon: BarChart3 },
+    { id: 'workspace', label: 'Workspace', Icon: FolderKanban, badge: openWorkspaceTasksCount },
     { id: 'traffic', label: 'Traffic', Icon: Eye },
     { id: 'briefs', label: 'Briefs', Icon: Inbox, badge: counts.newCount },
     { id: 'feedback', label: 'Feedback', Icon: MessageSquare, badge: unreadFeedbackCount },
@@ -2248,6 +2274,53 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
               </div>
             </div>
           </div>
+        )}
+
+        {/* ═══════════════════════ PROJECT OS WORKSPACE ═══════════════════════ */}
+        {tab === 'workspace' && (
+          <ProjectWorkspacePanel
+            username={siteSettings.githubUsername}
+            projects={workspaceProjects}
+            tasks={workspaceTasks}
+            ghSnapshot={ghSnapshot}
+            onRefreshGitHub={() => loadGitHub(undefined, true)}
+            onNotify={notify}
+            onSendToPortfolio={(wsProj) => {
+              const mappedCat: UpsertProjectInput['category'] =
+                wsProj.category === 'Apps' ||
+                wsProj.category === 'Games' ||
+                wsProj.category === 'AI' ||
+                wsProj.category === 'Web'
+                  ? wsProj.category
+                  : 'Web';
+              const mappedStatus: UpsertProjectInput['status'] =
+                wsProj.stage === 'live'
+                  ? 'Live'
+                  : wsProj.stage === 'shipping'
+                    ? 'Release'
+                    : wsProj.stage === 'testing'
+                      ? 'Beta'
+                      : 'In Progress';
+              setEditingProject(null);
+              setProjForm({
+                name: wsProj.title,
+                subtitle: wsProj.tagline || wsProj.category,
+                category: mappedCat,
+                group: mappedCat === 'Web' ? 'platform' : 'product',
+                status: mappedStatus,
+                year: String(new Date().getFullYear()),
+                summary: wsProj.notes || wsProj.tagline || '',
+                stack: wsProj.stack.length ? wsProj.stack : ['TypeScript'],
+                liveUrl: wsProj.liveUrl || '',
+                repoUrl: wsProj.repoUrl || '',
+                published: true,
+                featured: false,
+              });
+              setStackInput((wsProj.stack.length ? wsProj.stack : ['TypeScript']).join(', '));
+              setTab('portfolio');
+              setProjectModalOpen(true);
+            }}
+          />
         )}
 
         {/* ═══════════════════════ GITHUB ═══════════════════════ */}

@@ -25,6 +25,10 @@ export interface GitHubRepo {
   open_issues_count: number;
   fork: boolean;
   archived: boolean;
+  private?: boolean;
+  has_pages?: boolean;
+  default_branch?: string;
+  license?: { spdx_id?: string; name?: string } | null;
   topics: string[];
   updated_at: string;
   pushed_at: string;
@@ -85,7 +89,7 @@ export async function fetchGitHubSnapshot(
     [profileRes, reposRes] = await Promise.all([
       fetch(`https://api.github.com/users/${encodeURIComponent(username)}`, { headers }),
       fetch(
-        `https://api.github.com/users/${encodeURIComponent(username)}/repos?sort=updated&per_page=40&type=owner`,
+        `https://api.github.com/users/${encodeURIComponent(username)}/repos?sort=updated&per_page=100&type=owner`,
         { headers }
       ),
     ]);
@@ -403,6 +407,165 @@ export async function fetchLatestGitHubRelease(
 
   inFlightReleases.set(inflightKey, request);
   return request;
+}
+
+export type RepoAuditGap =
+  | 'no_release'
+  | 'no_deploy'
+  | 'no_tag'
+  | 'stale'
+  | 'no_description'
+  | 'no_topics'
+  | 'no_license'
+  | 'open_issues';
+
+export interface GitHubRepoAuditItem {
+  repo: GitHubRepo;
+  release: GitHubReleaseInfo | null;
+  hasDeploy: boolean;
+  deployUrl: string;
+  hasRelease: boolean;
+  hasTag: boolean;
+  latestTag: string;
+  daysSincePush: number;
+  isStale: boolean;
+  hasLicense: boolean;
+  hasDescription: boolean;
+  hasTopics: boolean;
+  gaps: RepoAuditGap[];
+  healthScore: number;
+}
+
+export interface GitHubAuditSummary {
+  total: number;
+  healthy: number;
+  missingDeploy: number;
+  missingRelease: number;
+  missingTag: number;
+  stale: number;
+  archived: number;
+  avgScore: number;
+  items: GitHubRepoAuditItem[];
+  fetchedAtMs: number;
+}
+
+export async function fetchGitHubRepoAudit(
+  repos: GitHubRepo[],
+  forceRefresh = false,
+  maxLiveChecks = 16
+): Promise<GitHubAuditSummary> {
+  const sorted = [...repos].sort(
+    (a, b) => new Date(b.pushed_at).getTime() - new Date(a.pushed_at).getTime()
+  );
+
+  const releaseMap = new Map<string, GitHubReleaseInfo | null>();
+  let liveBudget = maxLiveChecks;
+
+  const toFetch: string[] = [];
+  for (const repo of sorted) {
+    const cached = readCachedGitHubRelease(repo.full_name);
+    if (cached.hit && (cached.fresh || !forceRefresh)) {
+      releaseMap.set(repo.full_name.toLowerCase(), cached.release);
+    } else if (!repo.archived && liveBudget > 0) {
+      toFetch.push(repo.full_name);
+      liveBudget -= 1;
+    } else {
+      releaseMap.set(repo.full_name.toLowerCase(), cached.release);
+    }
+  }
+
+  for (let i = 0; i < toFetch.length; i += 4) {
+    const batch = toFetch.slice(i, i + 4);
+    const results = await Promise.all(
+      batch.map((slug) => fetchLatestGitHubRelease(slug, forceRefresh))
+    );
+    batch.forEach((slug, idx) => {
+      releaseMap.set(slug.toLowerCase(), results[idx]);
+    });
+  }
+
+  const nowMs = Date.now();
+  const items: GitHubRepoAuditItem[] = sorted.map((repo) => {
+    const release = releaseMap.get(repo.full_name.toLowerCase()) ?? null;
+    const rawHome = (repo.homepage ?? '').trim();
+    const pagesUrl = repo.has_pages
+      ? `https://${repo.full_name.split('/')[0].toLowerCase()}.github.io/${repo.name}/`
+      : '';
+    const deployUrl = rawHome
+      ? /^https?:\/\//i.test(rawHome)
+        ? rawHome
+        : `https://${rawHome}`
+      : pagesUrl;
+    const hasDeploy = Boolean(deployUrl);
+    const hasRelease = Boolean(release && release.source !== 'tag' && release.tag_name);
+    const hasTag = Boolean(release?.tag_name);
+    const latestTag = release?.tag_name ?? '';
+    const pushedMs = new Date(repo.pushed_at || repo.updated_at).getTime();
+    const daysSincePush = Number.isFinite(pushedMs)
+      ? Math.max(0, Math.floor((nowMs - pushedMs) / 86400000))
+      : 999;
+    const isStale = !repo.archived && daysSincePush > 60;
+    const hasDescription = Boolean((repo.description ?? '').trim().length >= 8);
+    const hasTopics = Array.isArray(repo.topics) && repo.topics.length > 0;
+    const hasLicense = Boolean(repo.license?.spdx_id && repo.license.spdx_id !== 'NOASSERTION');
+
+    const gaps: RepoAuditGap[] = [];
+    if (!repo.archived) {
+      if (!hasDeploy) gaps.push('no_deploy');
+      if (!hasRelease) gaps.push('no_release');
+      if (!hasTag) gaps.push('no_tag');
+      if (isStale) gaps.push('stale');
+      if (!hasDescription) gaps.push('no_description');
+      if (!hasTopics) gaps.push('no_topics');
+      if (!hasLicense) gaps.push('no_license');
+      if ((repo.open_issues_count ?? 0) > 0) gaps.push('open_issues');
+    }
+
+    let score = 0;
+    if (hasDeploy) score += 25;
+    if (hasRelease) score += 25;
+    if (hasTag) score += 15;
+    if (hasDescription) score += 10;
+    if (!isStale) score += 15;
+    if (hasTopics) score += 5;
+    if (hasLicense) score += 5;
+
+    return {
+      repo,
+      release,
+      hasDeploy,
+      deployUrl,
+      hasRelease,
+      hasTag,
+      latestTag,
+      daysSincePush,
+      isStale,
+      hasLicense,
+      hasDescription,
+      hasTopics,
+      gaps,
+      healthScore: score,
+    };
+  });
+
+  const active = items.filter((i) => !i.repo.archived);
+  const avgScore =
+    active.length > 0
+      ? Math.round(active.reduce((sum, i) => sum + i.healthScore, 0) / active.length)
+      : 0;
+
+  return {
+    total: items.length,
+    healthy: active.filter((i) => i.healthScore >= 80).length,
+    missingDeploy: active.filter((i) => !i.hasDeploy).length,
+    missingRelease: active.filter((i) => !i.hasRelease).length,
+    missingTag: active.filter((i) => !i.hasTag).length,
+    stale: active.filter((i) => i.isStale).length,
+    archived: items.length - active.length,
+    avgScore,
+    items,
+    fetchedAtMs: nowMs,
+  };
 }
 
 

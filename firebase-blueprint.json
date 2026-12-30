@@ -414,6 +414,97 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "WorkspaceProject": {
+      "title": "WorkspaceProject",
+      "description": "Internal project management record tracking ideas, active builds, private/public repos, deploy links, release tags, and ship readiness (admin-only).",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "tagline": { "type": "string", "maxLength": 180 },
+        "stage": {
+          "type": "string",
+          "enum": ["idea", "planning", "building", "testing", "shipping", "live", "paused", "archived"]
+        },
+        "priority": { "type": "string", "enum": ["urgent", "high", "medium", "low"] },
+        "visibility": { "type": "string", "enum": ["public", "private", "concept"] },
+        "category": { "type": "string", "enum": ["Apps", "Games", "AI", "Web", "Tooling", "Idea"] },
+        "repoSlug": { "type": "string", "maxLength": 120 },
+        "repoUrl": { "type": "string", "maxLength": 240 },
+        "liveUrl": { "type": "string", "maxLength": 240 },
+        "releaseTag": { "type": "string", "maxLength": 60 },
+        "targetDate": { "type": "string", "maxLength": 10, "pattern": "^(|[0-9]{4}-[0-9]{2}-[0-9]{2})$" },
+        "progress": { "type": "number" },
+        "stack": { "type": "array", "description": "Tech stack tags (max 10)." },
+        "hasDeploy": { "type": "boolean" },
+        "hasRelease": { "type": "boolean" },
+        "hasTag": { "type": "boolean" },
+        "hasReadme": { "type": "boolean" },
+        "hasTests": { "type": "boolean" },
+        "onPortfolio": { "type": "boolean" },
+        "notes": { "type": "string", "maxLength": 2000 },
+        "portfolioId": { "type": "string", "maxLength": 80 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "title",
+        "tagline",
+        "stage",
+        "priority",
+        "visibility",
+        "category",
+        "repoSlug",
+        "repoUrl",
+        "liveUrl",
+        "releaseTag",
+        "targetDate",
+        "progress",
+        "stack",
+        "hasDeploy",
+        "hasRelease",
+        "hasTag",
+        "hasReadme",
+        "hasTests",
+        "onPortfolio",
+        "notes",
+        "portfolioId",
+        "ownerId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WorkspaceTask": {
+      "title": "WorkspaceTask",
+      "description": "Actionable task, bug, idea spark, or release checklist item inside the admin Project OS workspace.",
+      "type": "object",
+      "properties": {
+        "projectId": { "type": "string", "maxLength": 80 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "details": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["backlog", "todo", "in_progress", "review", "done"] },
+        "priority": { "type": "string", "enum": ["urgent", "high", "medium", "low"] },
+        "kind": { "type": "string", "enum": ["feature", "bug", "idea", "release", "deploy", "docs", "design"] },
+        "dueDate": { "type": "string", "maxLength": 10, "pattern": "^(|[0-9]{4}-[0-9]{2}-[0-9]{2})$" },
+        "githubRef": { "type": "string", "maxLength": 200 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "projectId",
+        "title",
+        "details",
+        "status",
+        "priority",
+        "kind",
+        "dueDate",
+        "githubRef",
+        "ownerId",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -444,6 +535,14 @@
     "/userFeedback/{feedbackId}": {
       "schema": { "$ref": "#/entities/UserFeedback" },
       "description": "User feedback submissions (public create-only with safe defaults; admin-only read/manage)."
+    },
+    "/workspaceProjects/{projectId}": {
+      "schema": { "$ref": "#/entities/WorkspaceProject" },
+      "description": "Admin-only Project OS workspace projects, ideas, and linked public/private repo records."
+    },
+    "/workspaceTasks/{taskId}": {
+      "schema": { "$ref": "#/entities/WorkspaceTask" },
+      "description": "Admin-only Project OS tasks, bugs, release prep, and idea sparks."
     }
   }
 }

@@ -242,6 +242,171 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidWorkspaceProject(data) {
+      return data.keys().hasAll([
+          'title',
+          'tagline',
+          'stage',
+          'priority',
+          'visibility',
+          'category',
+          'repoSlug',
+          'repoUrl',
+          'liveUrl',
+          'releaseTag',
+          'targetDate',
+          'progress',
+          'stack',
+          'hasDeploy',
+          'hasRelease',
+          'hasTag',
+          'hasReadme',
+          'hasTests',
+          'onPortfolio',
+          'notes',
+          'portfolioId',
+          'ownerId',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'title',
+          'tagline',
+          'stage',
+          'priority',
+          'visibility',
+          'category',
+          'repoSlug',
+          'repoUrl',
+          'liveUrl',
+          'releaseTag',
+          'targetDate',
+          'progress',
+          'stack',
+          'hasDeploy',
+          'hasRelease',
+          'hasTag',
+          'hasReadme',
+          'hasTests',
+          'onPortfolio',
+          'notes',
+          'portfolioId',
+          'ownerId',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidString(data.title, 1, 100)
+        && isValidString(data.tagline, 0, 180)
+        && (
+          data.stage == 'idea'
+          || data.stage == 'planning'
+          || data.stage == 'building'
+          || data.stage == 'testing'
+          || data.stage == 'shipping'
+          || data.stage == 'live'
+          || data.stage == 'paused'
+          || data.stage == 'archived'
+        )
+        && (
+          data.priority == 'urgent'
+          || data.priority == 'high'
+          || data.priority == 'medium'
+          || data.priority == 'low'
+        )
+        && (
+          data.visibility == 'public'
+          || data.visibility == 'private'
+          || data.visibility == 'concept'
+        )
+        && (
+          data.category == 'Apps'
+          || data.category == 'Games'
+          || data.category == 'AI'
+          || data.category == 'Web'
+          || data.category == 'Tooling'
+          || data.category == 'Idea'
+        )
+        && isValidString(data.repoSlug, 0, 120)
+        && isValidString(data.repoUrl, 0, 240)
+        && isValidString(data.liveUrl, 0, 240)
+        && isValidString(data.releaseTag, 0, 60)
+        && isValidString(data.targetDate, 0, 10)
+        && data.targetDate.matches('^(|[0-9]{4}-[0-9]{2}-[0-9]{2})$')
+        && data.progress is number && data.progress >= 0 && data.progress <= 100
+        && isValidStringList(data.stack, 10)
+        && data.hasDeploy is bool
+        && data.hasRelease is bool
+        && data.hasTag is bool
+        && data.hasReadme is bool
+        && data.hasTests is bool
+        && data.onPortfolio is bool
+        && isValidString(data.notes, 0, 2000)
+        && isValidString(data.portfolioId, 0, 80)
+        && isValidString(data.ownerId, 1, 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkspaceTask(data) {
+      return data.keys().hasAll([
+          'projectId',
+          'title',
+          'details',
+          'status',
+          'priority',
+          'kind',
+          'dueDate',
+          'githubRef',
+          'ownerId',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'projectId',
+          'title',
+          'details',
+          'status',
+          'priority',
+          'kind',
+          'dueDate',
+          'githubRef',
+          'ownerId',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidString(data.projectId, 0, 80)
+        && isValidString(data.title, 1, 140)
+        && isValidString(data.details, 0, 1000)
+        && (
+          data.status == 'backlog'
+          || data.status == 'todo'
+          || data.status == 'in_progress'
+          || data.status == 'review'
+          || data.status == 'done'
+        )
+        && (
+          data.priority == 'urgent'
+          || data.priority == 'high'
+          || data.priority == 'medium'
+          || data.priority == 'low'
+        )
+        && (
+          data.kind == 'feature'
+          || data.kind == 'bug'
+          || data.kind == 'idea'
+          || data.kind == 'release'
+          || data.kind == 'deploy'
+          || data.kind == 'docs'
+          || data.kind == 'design'
+        )
+        && isValidString(data.dueDate, 0, 10)
+        && data.dueDate.matches('^(|[0-9]{4}-[0-9]{2}-[0-9]{2})$')
+        && isValidString(data.githubRef, 0, 200)
+        && isValidString(data.ownerId, 1, 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     function isValidTrafficEvent(data) {
       return data.keys().hasAll(['type', 'target', 'source', 'device', 'dayKey', 'createdAt'])
         && data.keys().hasOnly([
@@ -554,6 +719,79 @@ service cloud.firestore {
           'updatedAt'
         ]);
       allow delete: if isValidId(feedbackId) && isAdmin();
+    }
+
+    // Admin-only Project OS workspace projects (ideas, active builds, public/private repo links)
+    match /workspaceProjects/{projectId} {
+      allow get: if isValidId(projectId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(projectId)
+        && isAdmin()
+        && isValidWorkspaceProject(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(projectId)
+        && isValidWorkspaceProject(incoming())
+        && isAdmin()
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title',
+          'tagline',
+          'stage',
+          'priority',
+          'visibility',
+          'category',
+          'repoSlug',
+          'repoUrl',
+          'liveUrl',
+          'releaseTag',
+          'targetDate',
+          'progress',
+          'stack',
+          'hasDeploy',
+          'hasRelease',
+          'hasTag',
+          'hasReadme',
+          'hasTests',
+          'onPortfolio',
+          'notes',
+          'portfolioId',
+          'updatedAt'
+        ]);
+      allow delete: if isValidId(projectId) && isAdmin();
+    }
+
+    // Admin-only Project OS tasks, bugs, release prep, and idea sparks
+    match /workspaceTasks/{taskId} {
+      allow get: if isValidId(taskId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(taskId)
+        && isAdmin()
+        && isValidWorkspaceTask(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(taskId)
+        && isValidWorkspaceTask(incoming())
+        && isAdmin()
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'projectId',
+          'title',
+          'details',
+          'status',
+          'priority',
+          'kind',
+          'dueDate',
+          'githubRef',
+          'updatedAt'
+        ]);
+      allow delete: if isValidId(taskId) && isAdmin();
     }
   }
 }
