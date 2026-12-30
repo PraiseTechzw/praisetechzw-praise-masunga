@@ -15,9 +15,7 @@ import {
   HeartHandshake,
   Code2,
   Building2,
-  Smartphone,
   Globe,
-  Monitor,
   ExternalLink,
   Lock,
   Sparkles,
@@ -28,15 +26,17 @@ import {
   CheckCircle2,
   Calendar,
   Award,
+  LayoutGrid,
+  List,
 } from 'lucide-react';
 import { PROJECTS, ProjectCategory, ProjectItem } from '../data/portfolio';
 import { TechDock } from './TechDock';
 import { SkillTreeModal } from './SkillTreeModal';
-import { TiltSurface } from './TiltSurface';
+import { SelectedWorkShowcase, WorkViewMode } from './SelectedWorkShowcase';
 import { MagneticWrap } from './MagneticWrap';
 import { LiquidButton } from './LiquidButton';
 import { Tooltip } from './Tooltip';
-import { playClose, playHover, playOpen, playPop, playPress, playTick, playZoom } from '../utils/sound';
+import { playClose, playHover, playOpen, playPress, playTick, playZoom } from '../utils/sound';
 import { trackEvent } from '../lib/analytics';
 
 interface ProjectsSectionProps {
@@ -85,70 +85,6 @@ function ProjectIcon({
   }
 }
 
-const CARD_BORDER_MAP: Record<ProjectItem['mockupTheme'], string> = {
-  airlink: 'border-cyan-400/40 hover:border-cyan-300/75',
-  wordverse: 'border-purple-400/40 hover:border-purple-300/75',
-  tsoro: 'border-cyan-400/40 hover:border-cyan-300/75',
-  oria: 'border-emerald-400/40 hover:border-emerald-300/75',
-  campus: 'border-orange-400/45 hover:border-orange-300/80',
-  payyigi: 'border-emerald-400/40 hover:border-emerald-300/75',
-  neria: 'border-violet-400/40 hover:border-violet-300/75',
-  web: 'border-white/12 hover:border-violet-400/50',
-};
-
-const ICON_COLOR_MAP: Record<ProjectItem['mockupTheme'], string> = {
-  airlink: '#38BDF8',
-  wordverse: '#D8B4FE',
-  tsoro: '#67E8F9',
-  oria: '#6EE7B7',
-  campus: '#FDBA74',
-  payyigi: '#34D399',
-  neria: '#C4B5FD',
-  web: '#C4B5FD',
-};
-
-const LEFT_SCRIM_MAP: Record<ProjectItem['mockupTheme'], string> = {
-  airlink: 'from-[#0A1D33]/96 via-[#0A1D33]/72 to-transparent',
-  wordverse: 'from-[#1E1047]/96 via-[#1E1047]/70 to-transparent',
-  tsoro: 'from-[#0C2137]/96 via-[#0C2137]/68 to-transparent',
-  oria: 'from-[#082622]/98 via-[#082622]/86 to-transparent',
-  campus: 'from-[#5A1F06]/96 via-[#5A1F06]/68 to-transparent',
-  payyigi: 'from-[#0E1E2B]/96 via-[#0E1E2B]/72 to-transparent',
-  neria: 'from-[#2A0E57]/96 via-[#2A0E57]/68 to-transparent',
-  web: 'from-[#130E28]/95 via-[#130E28]/65 to-transparent',
-};
-
-const PreloadedImage: React.FC<{
-  src: string;
-  alt: string;
-  className?: string;
-  fetchPriority?: 'high' | 'low' | 'auto';
-}> = ({ src, alt, className = '', fetchPriority = 'auto' }) => {
-  const [loaded, setLoaded] = useState(false);
-
-  return (
-    <>
-      {!loaded && (
-        <span
-          className="pointer-events-none absolute inset-0 animate-pulse bg-gradient-to-br from-white/[0.06] via-white/[0.02] to-transparent"
-          aria-hidden="true"
-        />
-      )}
-      <img
-        src={src}
-        alt={alt}
-        loading="eager"
-        decoding="async"
-        fetchPriority={fetchPriority}
-        onLoad={() => setLoaded(true)}
-        className={`${className} transition-all duration-500 ease-out ${
-          loaded ? 'opacity-100 blur-0' : 'opacity-0 blur-[6px]'
-        }`}
-      />
-    </>
-  );
-};
-
 /**
  * Lazy-loaded high-resolution preview with shimmer placeholder and crisp blur-to-sharp reveal.
  */
@@ -188,6 +124,7 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
 }) => {
   const [category, setCategory] = useState<ProjectCategory>('All');
   const [compactView, setCompactView] = useState(false);
+  const [workView, setWorkView] = useState<WorkViewMode>('bento');
   const [activeTech, setActiveTech] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [previewSite, setPreviewSite] = useState<ProjectItem | null>(null);
@@ -279,6 +216,20 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
 
   const totalMatches = featuredProducts.length + webPlatforms.length;
 
+  const categoryCounts = useMemo(() => {
+    const counts: Record<ProjectCategory, number> = {
+      All: allProjects.length,
+      Apps: 0,
+      Games: 0,
+      AI: 0,
+      Web: 0,
+    };
+    for (const p of allProjects) {
+      counts[p.category] = (counts[p.category] ?? 0) + 1;
+    }
+    return counts;
+  }, [allProjects]);
+
   return (
     <section
       id="projects"
@@ -344,7 +295,9 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
                 }}
                 className="px-6 py-3 text-sm"
               >
-                <span>{compactView ? 'View All Projects (12)' : 'Compact View (4)'}</span>
+                <span>
+                  {compactView ? `View All Projects (${allProjects.length})` : 'Compact View (4)'}
+                </span>
                 <ArrowRight
                   className="liquid-accent-icon h-4 w-4 group-hover:translate-x-0.5"
                   aria-hidden="true"
@@ -384,7 +337,16 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
                         className="absolute inset-0 rounded-full bg-[#6D28D9] shadow-[0_6px_16px_rgba(109,40,217,0.48),inset_0_1px_0_rgba(255,255,255,0.22)]"
                       />
                     )}
-                    <span className="relative z-10">{cat}</span>
+                    <span className="relative z-10 inline-flex items-center gap-1.5">
+                      <span>{cat}</span>
+                      <span
+                        className={`font-mono text-[10px] tabular-nums ${
+                          active ? 'text-white/75' : 'text-white/40'
+                        }`}
+                      >
+                        {categoryCounts[cat]}
+                      </span>
+                    </span>
                   </button>
                 );
               })}
@@ -429,8 +391,41 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
                 )}
               </div>
 
-              <p className="type-meta text-[var(--band-ink-muted)] whitespace-nowrap shrink-0">
-                {totalMatches} / {allProjects.length} projects
+              {/* Bento / Index View Switcher */}
+              <div
+                role="group"
+                aria-label="Selected Work layout view"
+                className="neu-band-inset-sm inline-flex items-center rounded-full border border-white/[0.08] p-1 self-start sm:self-auto shrink-0"
+              >
+                {([
+                  { id: 'bento' as const, label: 'Bento', Icon: LayoutGrid },
+                  { id: 'index' as const, label: 'Index', Icon: List },
+                ]).map(({ id, label, Icon }) => {
+                  const active = workView === id;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => {
+                        playTick();
+                        setWorkView(id);
+                      }}
+                      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                        active
+                          ? 'bg-[#EA580C] text-white shadow-[0_4px_12px_rgba(234,88,12,0.4)]'
+                          : 'text-[var(--band-ink-muted)] hover:text-white'
+                      }`}
+                    >
+                      <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <p className="type-meta text-[var(--band-ink-muted)] whitespace-nowrap shrink-0 tabular-nums">
+                {totalMatches} / {allProjects.length}
               </p>
             </div>
           </div>
@@ -495,115 +490,13 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
             </div>
           ) : (
             <>
-              {/* 1. Featured Products Grid (3D Visual Cards) */}
+              {/* 1. Featured Products Showcase (Asymmetric Bento Stage / Editorial Index) */}
               {featuredProducts.length > 0 && (
-                <div
-                  className={`mt-8 grid grid-cols-1 gap-6 ${
-                    featuredProducts.length === 1
-                      ? 'md:grid-cols-1 max-w-xl'
-                      : featuredProducts.length === 2
-                      ? 'md:grid-cols-2'
-                      : featuredProducts.length === 4
-                      ? 'md:grid-cols-2 xl:grid-cols-4'
-                      : 'md:grid-cols-2 lg:grid-cols-3'
-                  }`}
-                >
-                  <AnimatePresence mode="popLayout">
-                    {featuredProducts.map((project) => (
-                      <motion.div
-                        key={project.id}
-                        layout
-                        initial={{ opacity: 0, y: 16 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, scale: 0.96 }}
-                        transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
-                      >
-                        <TiltSurface maxTilt={4} scaleOnHover={1.015} className="h-full">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              playOpen();
-                              onSelectProject(project);
-                            }}
-                            className={`group relative flex h-full min-h-[234px] w-full flex-col justify-between overflow-hidden rounded-[24px] border bg-gradient-to-br ${project.gradientClass} ${CARD_BORDER_MAP[project.mockupTheme]} text-left shadow-[-5px_-5px_16px_rgba(94,76,168,0.16),10px_14px_30px_rgba(4,2,14,0.68),inset_0_1px_0_rgba(255,255,255,0.2)] transition-all duration-200 hover:shadow-[-6px_-6px_18px_rgba(118,96,204,0.22),12px_18px_38px_rgba(4,2,14,0.78),inset_0_1px_0_rgba(255,255,255,0.3)]`}
-                          >
-                            {/* Full-bleed 3D product render positioned cleanly on the right */}
-                            {project.coverImage && (
-                              <>
-                                <PreloadedImage
-                                  src={project.coverImage}
-                                  alt={`${project.name} 3D showcase`}
-                                  className="absolute inset-0 h-full w-full object-cover object-right transition-transform duration-500 ease-out group-hover:scale-[1.04]"
-                                />
-                                <div
-                                  className={`pointer-events-none absolute inset-0 bg-gradient-to-r ${LEFT_SCRIM_MAP[project.mockupTheme]}`}
-                                  style={{ width: project.id === 'oria' ? '78%' : '74%' }}
-                                  aria-hidden="true"
-                                />
-                              </>
-                            )}
-
-                            {/* Left Icon + Title + Subtitle */}
-                            <div className="relative z-10 p-5 pb-3 max-w-[68%]">
-                              <div className="mb-3 inline-flex items-center justify-center drop-shadow-md transition-transform duration-200 group-hover:scale-105">
-                                <ProjectIcon
-                                  iconKey={project.iconKey}
-                                  color={ICON_COLOR_MAP[project.mockupTheme]}
-                                />
-                              </div>
-                              <h3 className="font-display text-[20px] font-extrabold tracking-[-0.018em] text-white leading-tight drop-shadow-sm">
-                                {project.name}
-                              </h3>
-                              <p className="mt-1 text-xs font-medium text-white/85 leading-snug">
-                                {project.subtitle}
-                              </p>
-                              {project.role && (
-                                <p className="mt-1.5 text-[11px] font-semibold text-[#FDE68A]/90">
-                                  {project.role}
-                                </p>
-                              )}
-                            </div>
-
-                            {/* Sleek Frosted Glass Floating Dark Dock Bar */}
-                            <div className="relative z-10 mx-2.5 mb-2.5 flex items-center justify-between gap-2 rounded-2xl border border-white/[0.13] bg-[#0B071C]/78 px-3.5 py-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.12),inset_2px_2px_6px_rgba(3,1,10,0.62)] backdrop-blur-xl backdrop-saturate-150">
-                              <div className="flex items-center gap-2 text-xs min-w-0">
-                                <span className="font-semibold text-emerald-300 truncate">
-                                  {project.status}
-                                </span>
-                                {project.version && (
-                                  <>
-                                    <span className="text-white/30" aria-hidden="true">
-                                      ·
-                                    </span>
-                                    <span className="type-meta text-white/80 shrink-0">
-                                      {project.version}
-                                    </span>
-                                  </>
-                                )}
-                              </div>
-
-                              <div className="flex items-center gap-2 text-white/85 shrink-0">
-                                {project.platforms.includes('android') && (
-                                  <Smartphone className="h-3.5 w-3.5" aria-label="Android" />
-                                )}
-                                {project.platforms.includes('web') && (
-                                  <Globe className="h-3.5 w-3.5" aria-label="Web" />
-                                )}
-                                {project.platforms.includes('desktop') && (
-                                  <Monitor className="h-3.5 w-3.5" aria-label="Desktop" />
-                                )}
-                                <ArrowUpRight
-                                  className="h-4 w-4 text-white/75 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-white"
-                                  aria-hidden="true"
-                                />
-                              </div>
-                            </div>
-                          </button>
-                        </TiltSurface>
-                      </motion.div>
-                    ))}
-                  </AnimatePresence>
-                </div>
+                <SelectedWorkShowcase
+                  projects={featuredProducts}
+                  viewMode={workView}
+                  onSelectProject={onSelectProject}
+                />
               )}
 
               {/* 2. Websites, Education Platforms & Institutional Systems */}
