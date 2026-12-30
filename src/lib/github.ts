@@ -168,6 +168,8 @@ export interface GitHubReleaseInfo {
   html_url: string;
   published_at: string;
   prerelease?: boolean;
+  source?: 'release' | 'tag';
+  etag?: string;
   body?: string;
   assets: GitHubReleaseAsset[];
   fetchedAtMs?: number;
@@ -175,8 +177,22 @@ export interface GitHubReleaseInfo {
 }
 
 const RELEASE_CACHE_PREFIX = 'praisetechzw-gh-release:';
-const RELEASE_TTL_MS = 15 * 60 * 1000;
+const RELEASE_TTL_MS = 3 * 60 * 1000;
 const inFlightReleases = new Map<string, Promise<GitHubReleaseInfo | null>>();
+export const RELEASE_UPDATED_EVENT = 'praisetechzw:release-updated';
+
+function emitReleaseUpdated(slug: string, release: GitHubReleaseInfo) {
+  if (typeof window === 'undefined') return;
+  try {
+    window.dispatchEvent(
+      new CustomEvent(RELEASE_UPDATED_EVENT, {
+        detail: { slug: slug.toLowerCase(), release },
+      })
+    );
+  } catch {
+    // Ignore event dispatch errors
+  }
+}
 
 export function extractGitHubRepoSlug(input?: string | null): string | null {
   if (!input) return null;
@@ -202,7 +218,7 @@ export function extractGitHubRepoSlug(input?: string | null): string | null {
 
 export function readCachedGitHubRelease(
   repoSlug: string
-): { hit: boolean; fresh: boolean; release: GitHubReleaseInfo | null } {
+): { hit: boolean; fresh: boolean; release: GitHubReleaseInfo | null; etag?: string } {
   const cleaned = extractGitHubRepoSlug(repoSlug);
   if (!cleaned || typeof window === 'undefined') {
     return { hit: false, fresh: false, release: null };
@@ -212,13 +228,13 @@ export function readCachedGitHubRelease(
   try {
     const raw = window.localStorage.getItem(cacheKey);
     if (!raw) return { hit: false, fresh: false, release: null };
-    const parsed = JSON.parse(raw) as GitHubReleaseInfo | { none: true; fetchedAtMs: number };
+    const parsed = JSON.parse(raw) as GitHubReleaseInfo | { none: true; fetchedAtMs: number; etag?: string };
     const fresh = Boolean(parsed?.fetchedAtMs && Date.now() - parsed.fetchedAtMs < RELEASE_TTL_MS);
     if ('none' in parsed) {
-      return { hit: true, fresh, release: null };
+      return { hit: true, fresh, release: null, etag: parsed.etag };
     }
     if (parsed?.tag_name) {
-      return { hit: true, fresh, release: { ...parsed, fromCache: true } };
+      return { hit: true, fresh, release: { ...parsed, fromCache: true }, etag: parsed.etag };
     }
   } catch {
     // Ignore cache read error
@@ -226,13 +242,18 @@ export function readCachedGitHubRelease(
   return { hit: false, fresh: false, release: null };
 }
 
-function normalizeRelease(data: GitHubReleaseInfo): GitHubReleaseInfo {
+function normalizeRelease(
+  data: GitHubReleaseInfo,
+  etag?: string
+): GitHubReleaseInfo {
   return {
     tag_name: data.tag_name,
     name: data.name || data.tag_name,
     html_url: data.html_url,
     published_at: data.published_at,
     prerelease: Boolean(data.prerelease),
+    source: 'release',
+    etag,
     body: data.body ?? '',
     assets: (data.assets ?? []).map((a) => ({
       name: a.name,
@@ -245,12 +266,43 @@ function normalizeRelease(data: GitHubReleaseInfo): GitHubReleaseInfo {
   };
 }
 
-function writeReleaseCache(cacheKey: string, value: GitHubReleaseInfo | { none: true; fetchedAtMs: number }) {
+function writeReleaseCache(
+  cacheKey: string,
+  value: GitHubReleaseInfo | { none: true; fetchedAtMs: number; etag?: string }
+) {
   if (typeof window === 'undefined') return;
   try {
     window.localStorage.setItem(cacheKey, JSON.stringify(value));
   } catch {
     // Ignore storage quota errors
+  }
+}
+
+async function fetchLatestGitTagFallback(
+  cleaned: string,
+  headers: HeadersInit
+): Promise<GitHubReleaseInfo | null> {
+  try {
+    const tagRes = await fetch(
+      `https://api.github.com/repos/${cleaned}/tags?per_page=1`,
+      { headers }
+    );
+    if (!tagRes.ok) return null;
+    const tags = (await tagRes.json()) as Array<{ name: string }>;
+    const latestTag = Array.isArray(tags) ? tags[0] : null;
+    if (!latestTag?.name) return null;
+    return {
+      tag_name: latestTag.name,
+      name: latestTag.name,
+      html_url: `https://github.com/${cleaned}/tree/${encodeURIComponent(latestTag.name)}`,
+      published_at: '',
+      prerelease: false,
+      source: 'tag',
+      assets: [],
+      fetchedAtMs: Date.now(),
+    };
+  } catch {
+    return null;
   }
 }
 
@@ -278,15 +330,27 @@ export async function fetchLatestGitHubRelease(
   if (existing) return existing;
 
   const request = (async (): Promise<GitHubReleaseInfo | null> => {
-    const headers: HeadersInit = { Accept: 'application/vnd.github+json' };
+    const headers: Record<string, string> = { Accept: 'application/vnd.github+json' };
+    // Use conditional ETag request for formal releases so 304 responses don't consume rate limits
+    const conditionalHeaders: Record<string, string> =
+      cached.etag && stale?.source !== 'tag'
+        ? { ...headers, 'If-None-Match': cached.etag }
+        : headers;
+
     try {
       const res = await fetch(
         `https://api.github.com/repos/${cleaned}/releases/latest`,
-        { headers }
+        { headers: conditionalHeaders }
       );
 
+      if (res.status === 304 && stale) {
+        const refreshed = { ...stale, fetchedAtMs: Date.now(), fromCache: true };
+        writeReleaseCache(cacheKey, refreshed);
+        return refreshed;
+      }
+
       if (res.status === 404) {
-        // Fallback for repos whose latest build is a pre-release (excluded by /releases/latest)
+        // Fallback 1: repos whose latest build is a pre-release (excluded by /releases/latest)
         const listRes = await fetch(
           `https://api.github.com/repos/${cleaned}/releases?per_page=1`,
           { headers }
@@ -295,9 +359,21 @@ export async function fetchLatestGitHubRelease(
           const list = (await listRes.json()) as GitHubReleaseInfo[];
           const latest = Array.isArray(list) ? list[0] : null;
           if (latest?.tag_name) {
-            const normalized = normalizeRelease(latest);
+            const normalized = normalizeRelease(latest, listRes.headers.get('etag') ?? undefined);
             writeReleaseCache(cacheKey, normalized);
+            if (!stale || stale.tag_name !== normalized.tag_name || stale.assets.length !== normalized.assets.length) {
+              emitReleaseUpdated(cleaned, normalized);
+            }
             return normalized;
+          }
+          // Fallback 2: repos with pushed git tags but no formal GitHub Release yet
+          const tagFallback = await fetchLatestGitTagFallback(cleaned, headers);
+          if (tagFallback) {
+            writeReleaseCache(cacheKey, tagFallback);
+            if (!stale || stale.tag_name !== tagFallback.tag_name) {
+              emitReleaseUpdated(cleaned, tagFallback);
+            }
+            return tagFallback;
           }
           writeReleaseCache(cacheKey, { none: true, fetchedAtMs: Date.now() });
           return null;
@@ -312,8 +388,11 @@ export async function fetchLatestGitHubRelease(
       if (!res.ok) return stale;
 
       const data = (await res.json()) as GitHubReleaseInfo;
-      const normalized = normalizeRelease(data);
+      const normalized = normalizeRelease(data, res.headers.get('etag') ?? undefined);
       writeReleaseCache(cacheKey, normalized);
+      if (!stale || stale.tag_name !== normalized.tag_name || stale.assets.length !== normalized.assets.length) {
+        emitReleaseUpdated(cleaned, normalized);
+      }
       return normalized;
     } catch {
       return stale;
@@ -325,5 +404,6 @@ export async function fetchLatestGitHubRelease(
   inFlightReleases.set(inflightKey, request);
   return request;
 }
+
 
 

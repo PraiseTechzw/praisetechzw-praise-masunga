@@ -9,7 +9,12 @@ import {
   Github,
 } from 'lucide-react';
 import type { ProjectItem, ProjectReleaseAsset, ProjectReleaseFallback } from '../data/portfolio';
-import { fetchLatestGitHubRelease } from '../lib/github';
+import {
+  RELEASE_UPDATED_EVENT,
+  extractGitHubRepoSlug,
+  fetchLatestGitHubRelease,
+  type GitHubReleaseInfo,
+} from '../lib/github';
 import {
   AssetKindIcon,
   PlayStoreIcon,
@@ -25,9 +30,11 @@ interface ProjectDownloadsPanelProps {
   project: ProjectItem;
 }
 
+type PanelReleaseState = ProjectReleaseFallback & { source?: 'release' | 'tag' };
+
 export const ProjectDownloadsPanel: React.FC<ProjectDownloadsPanelProps> = ({ project }) => {
   const { showToast } = useToast();
-  const [liveRelease, setLiveRelease] = useState<ProjectReleaseFallback | null>(
+  const [liveRelease, setLiveRelease] = useState<PanelReleaseState | null>(
     project.latestRelease ?? null
   );
   const [checkingLive, setCheckingLive] = useState(false);
@@ -37,11 +44,12 @@ export const ProjectDownloadsPanel: React.FC<ProjectDownloadsPanelProps> = ({ pr
   useEffect(() => {
     setLiveRelease(project.latestRelease ?? null);
     setShowExtras(false);
-    if (!project.githubRepo) return;
+    const slug = extractGitHubRepoSlug(project.githubRepo ?? project.repoUrl);
+    if (!slug) return;
 
     let active = true;
     setCheckingLive(true);
-    fetchLatestGitHubRelease(project.githubRepo)
+    fetchLatestGitHubRelease(slug)
       .then((rel) => {
         if (!active || !rel) return;
         setLiveRelease(rel);
@@ -50,10 +58,20 @@ export const ProjectDownloadsPanel: React.FC<ProjectDownloadsPanelProps> = ({ pr
         if (active) setCheckingLive(false);
       });
 
+    const handleReleaseUpdated = (evt: Event) => {
+      const detail = (evt as CustomEvent<{ slug: string; release: GitHubReleaseInfo }>).detail;
+      if (!active || !detail?.slug || !detail?.release) return;
+      if (detail.slug === slug.toLowerCase()) {
+        setLiveRelease(detail.release);
+      }
+    };
+
+    window.addEventListener(RELEASE_UPDATED_EVENT, handleReleaseUpdated);
     return () => {
       active = false;
+      window.removeEventListener(RELEASE_UPDATED_EVENT, handleReleaseUpdated);
     };
-  }, [project.id, project.githubRepo, project.latestRelease]);
+  }, [project.id, project.githubRepo, project.repoUrl, project.latestRelease]);
 
   const { primaryAssets, secondaryAssets } = useMemo(() => {
     const assets = liveRelease?.assets ?? [];
@@ -120,10 +138,12 @@ export const ProjectDownloadsPanel: React.FC<ProjectDownloadsPanelProps> = ({ pr
               : hasPlayStore
                 ? 'Install and test directly from Google Play Store.'
                 : hasReleaseAssets
-                  ? 'Download installers directly here — synced with official GitHub Releases.'
-                  : checkingLive
-                    ? 'Checking GitHub for published installers…'
-                    : 'No pre-built installer published yet — browse the source on GitHub.'}
+                  ? 'Download installers directly here — auto-synced with official GitHub Releases.'
+                  : liveRelease?.source === 'tag'
+                    ? `Latest GitHub tag ${liveRelease.tag_name} detected — no pre-built installer attached yet.`
+                    : checkingLive
+                      ? 'Checking GitHub for published installers…'
+                      : 'No pre-built installer published yet — browse the source on GitHub.'}
           </p>
         </div>
 

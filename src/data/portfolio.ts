@@ -35,6 +35,7 @@ export interface ProjectReleaseFallback {
   html_url: string;
   published_at?: string;
   prerelease?: boolean;
+  source?: 'release' | 'tag';
   assets: ProjectReleaseAsset[];
 }
 

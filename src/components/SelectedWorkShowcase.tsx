@@ -380,11 +380,13 @@ const BentoShowcaseCard: React.FC<BentoCardProps> = ({
                 </span>
                 <span
                   title={
-                    activeRelease?.prerelease
-                      ? `Live GitHub pre-release ${displayVersion}`
-                      : activeRelease
-                        ? `Live GitHub release ${displayVersion}`
-                        : displayVersion
+                    activeRelease?.source === 'tag'
+                      ? `Live GitHub tag ${displayVersion}`
+                      : activeRelease?.prerelease
+                        ? `Live GitHub pre-release ${displayVersion}`
+                        : activeRelease
+                          ? `Live GitHub release ${displayVersion}`
+                          : displayVersion
                   }
                   className="font-mono text-[11px] text-white/85 tabular-nums shrink-0 truncate max-w-[116px]"
                 >

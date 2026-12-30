@@ -1,27 +1,35 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ProjectItem, ProjectReleaseFallback } from '../data/portfolio';
 import {
+  RELEASE_UPDATED_EVENT,
   extractGitHubRepoSlug,
   fetchLatestGitHubRelease,
   readCachedGitHubRelease,
+  type GitHubReleaseInfo,
 } from '../lib/github';
 
 export interface LiveProjectRelease extends ProjectReleaseFallback {
   prerelease?: boolean;
+  source?: 'release' | 'tag';
   fromCache?: boolean;
   isLive?: boolean;
 }
 
+const AUTO_POLL_INTERVAL_MS = 5 * 60 * 1000;
+const FOCUS_RECHECK_COOLDOWN_MS = 60 * 1000;
+
 /**
- * Fetches live GitHub Releases metadata (version tag, direct download links, asset sizes)
- * for all projects that reference a GitHub repository. Hydrates synchronously from localStorage
- * cache and verified fallback snapshots, then refreshes in the background with deduplication.
+ * Fetches live GitHub Releases & tags metadata (version tag, direct download links, asset sizes)
+ * for all projects referencing a GitHub repository. Hydrates synchronously from localStorage
+ * cache and verified fallback snapshots, then automatically revalidates in the background
+ * on a 5-minute timer, when returning to the tab, and when coming back online.
  */
 export function useGitHubReleases(
   projects: ProjectItem[]
 ): {
   releasesById: Record<string, LiveProjectRelease | null>;
   isSyncing: boolean;
+  refreshNow: () => void;
 } {
   const repoTargets = useMemo(
     () =>
@@ -42,6 +50,8 @@ export function useGitHubReleases(
     [repoTargets]
   );
 
+  const lastCheckRef = useRef<number>(0);
+
   const [releasesById, setReleasesById] = useState<Record<string, LiveProjectRelease | null>>(() => {
     const initial: Record<string, LiveProjectRelease | null> = {};
     for (const p of projects) {
@@ -60,9 +70,47 @@ export function useGitHubReleases(
 
   const [isSyncing, setIsSyncing] = useState(false);
 
+  const syncTargets = useCallback(
+    async (force = false) => {
+      if (repoTargets.length === 0) return;
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+
+      lastCheckRef.current = Date.now();
+      setIsSyncing(true);
+      try {
+        const results = await Promise.allSettled(
+          repoTargets.map(async (target) => {
+            const release = await fetchLatestGitHubRelease(target.slug, force);
+            return { id: target.id, release, fallback: target.fallback };
+          })
+        );
+
+        setReleasesById((prev) => {
+          const next = { ...prev };
+          for (const res of results) {
+            if (res.status !== 'fulfilled') continue;
+            const { id, release, fallback } = res.value;
+            if (release) {
+              next[id] = { ...release, isLive: true };
+            } else if (fallback && !next[id]) {
+              next[id] = fallback;
+            }
+          }
+          return next;
+        });
+      } finally {
+        setIsSyncing(false);
+      }
+    },
+    [repoTargets]
+  );
+
+  const refreshNow = useCallback(() => {
+    void syncTargets(true);
+  }, [syncTargets]);
+
   useEffect(() => {
     if (repoTargets.length === 0) return;
-    let active = true;
 
     // Seed any newly added project fallback/cache synchronously on target change
     setReleasesById((prev) => {
@@ -78,37 +126,50 @@ export function useGitHubReleases(
       return changed ? next : prev;
     });
 
-    setIsSyncing(true);
-    Promise.allSettled(
-      repoTargets.map(async (target) => {
-        const release = await fetchLatestGitHubRelease(target.slug);
-        return { id: target.id, release, fallback: target.fallback };
-      })
-    )
-      .then((results) => {
-        if (!active) return;
-        setReleasesById((prev) => {
-          const next = { ...prev };
-          for (const res of results) {
-            if (res.status !== 'fulfilled') continue;
-            const { id, release, fallback } = res.value;
-            if (release) {
-              next[id] = { ...release, isLive: true };
-            } else if (fallback && !next[id]) {
-              next[id] = fallback;
-            }
-          }
-          return next;
-        });
-      })
-      .finally(() => {
-        if (active) setIsSyncing(false);
+    void syncTargets(false);
+
+    const handleVisibilityOrFocus = () => {
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      if (Date.now() - lastCheckRef.current < FOCUS_RECHECK_COOLDOWN_MS) return;
+      void syncTargets(true);
+    };
+
+    const handleOnline = () => {
+      void syncTargets(true);
+    };
+
+    const handleExternalUpdate = (evt: Event) => {
+      const detail = (evt as CustomEvent<{ slug: string; release: GitHubReleaseInfo }>).detail;
+      if (!detail?.slug || !detail?.release) return;
+      const matching = repoTargets.filter((t) => t.slug.toLowerCase() === detail.slug);
+      if (matching.length === 0) return;
+      setReleasesById((prev) => {
+        const next = { ...prev };
+        for (const m of matching) {
+          next[m.id] = { ...detail.release, isLive: true };
+        }
+        return next;
       });
+    };
+
+    const intervalId = window.setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      void syncTargets(true);
+    }, AUTO_POLL_INTERVAL_MS);
+
+    window.addEventListener('focus', handleVisibilityOrFocus);
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener(RELEASE_UPDATED_EVENT, handleExternalUpdate);
 
     return () => {
-      active = false;
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', handleVisibilityOrFocus);
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener(RELEASE_UPDATED_EVENT, handleExternalUpdate);
     };
-  }, [targetsKey]);
+  }, [targetsKey, syncTargets]);
 
-  return { releasesById, isSyncing };
+  return { releasesById, isSyncing, refreshNow };
 }
