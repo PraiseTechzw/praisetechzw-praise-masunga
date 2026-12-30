@@ -273,6 +273,7 @@ interface PortfolioModalsProps {
   onCloseNote: () => void;
   cvOpen: boolean;
   onCloseCV: () => void;
+  onStartProject: (reference?: string) => void;
 }
 
 export const PortfolioModals: React.FC<PortfolioModalsProps> = ({
@@ -282,6 +283,7 @@ export const PortfolioModals: React.FC<PortfolioModalsProps> = ({
   onCloseNote,
   cvOpen,
   onCloseCV,
+  onStartProject,
 }) => {
   const [cvCopied, setCvCopied] = useState(false);
 
@@ -592,27 +594,22 @@ export const PortfolioModals: React.FC<PortfolioModalsProps> = ({
             </AccordionSection>
 
             {/* Prospective Client Conversion Prompt */}
-            <div className="flex flex-col gap-3 rounded-[22px] border border-[var(--hairline)] bg-gradient-to-br from-[#5B21B6]/[0.07] via-transparent to-[#EA580C]/[0.08] p-5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-col gap-3 rounded-[22px] border border-[var(--hairline)] bg-[var(--surface-inset)] p-5 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <p className="font-display text-sm sm:text-[15px] font-bold text-[var(--ink-primary)]">
                   Want something like this for your brand?
                 </p>
                 <p className="mt-0.5 text-xs text-[var(--ink-muted)]">
-                  Let&apos;s discuss scope, timeline, and a tailored build plan.
+                  Launch a quick digital brief pre-linked to {selectedProject.name}.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => {
                   playPop();
-                  onCloseProject();
-                  window.setTimeout(() => {
-                    document
-                      .getElementById('contact')
-                      ?.scrollIntoView({ behavior: 'smooth' });
-                  }, 180);
+                  onStartProject(selectedProject.name);
                 }}
-                className="neu-raised-sm neu-raised-hover inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold text-[var(--accent-orange)] hover:text-[var(--accent-violet)]"
+                className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full bg-[#EA580C] px-4.5 py-2.5 text-xs font-semibold text-white shadow-[0_8px_20px_rgba(234,88,12,0.3)] hover:bg-[#C2410C] transition-colors"
               >
                 <span>Start a Project</span>
                 <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />

@@ -22,6 +22,7 @@ interface HeroProps {
   onToggleTheme: () => void;
   soundOn: boolean;
   onToggleSound: () => void;
+  onStartProject: () => void;
 }
 
 const EASE_OUT_EXPO = [0.16, 1, 0.3, 1] as const;
@@ -31,6 +32,7 @@ export const Hero: React.FC<HeroProps> = ({
   onToggleTheme,
   soundOn,
   onToggleSound,
+  onStartProject,
 }) => {
   const [imgFailed, setImgFailed] = useState(false);
 
@@ -107,7 +109,7 @@ export const Hero: React.FC<HeroProps> = ({
                   aria-hidden="true"
                   className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors duration-300 ${
                     soundOn
-                      ? 'bg-gradient-to-r from-[#F97316] to-[#EA580C] shadow-[inset_0_1px_2px_rgba(124,45,18,0.4)]'
+                      ? 'bg-[#EA580C] shadow-[inset_0_1px_2px_rgba(124,45,18,0.4)]'
                       : 'bg-[#CFCBE0] dark:bg-white/15 shadow-[inset_0_1px_3px_rgba(0,0,0,0.22)]'
                   }`}
                 >
@@ -149,7 +151,7 @@ export const Hero: React.FC<HeroProps> = ({
                   aria-hidden="true"
                   className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors duration-300 ${
                     theme === 'dark'
-                      ? 'bg-gradient-to-r from-[#7C3AED] to-[#4C1D95] shadow-[inset_0_1px_2px_rgba(20,10,48,0.45)]'
+                      ? 'bg-[#6D28D9] shadow-[inset_0_1px_2px_rgba(20,10,48,0.45)]'
                       : 'bg-[#CFCBE0] shadow-[inset_0_1px_3px_rgba(0,0,0,0.2)]'
                   }`}
                 >
@@ -231,13 +233,15 @@ export const Hero: React.FC<HeroProps> = ({
             >
               <MagneticWrap strength={0.2}>
                 <LiquidButton
-                  href="#contact"
                   variant="gold"
                   surface="auto"
-                  onClick={() => playPress()}
+                  onClick={() => {
+                    playPress();
+                    onStartProject();
+                  }}
                   className="px-7 py-3.5 text-sm"
                 >
-                  <span>Work With Me</span>
+                  <span>Start a Project</span>
                   <ArrowRight
                     className="liquid-accent-icon h-4 w-4 group-hover:translate-x-0.5"
                     aria-hidden="true"

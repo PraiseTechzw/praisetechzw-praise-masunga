@@ -39,6 +39,7 @@ import { playClose, playHover, playOpen, playPop, playPress, playTick, playZoom 
 
 interface ProjectsSectionProps {
   onSelectProject: (project: ProjectItem) => void;
+  onStartProject: (reference?: string) => void;
 }
 
 const CATEGORIES: ProjectCategory[] = ['All', 'Apps', 'Games', 'AI', 'Web'];
@@ -177,7 +178,10 @@ const LazyClientPreview: React.FC<{
   );
 };
 
-export const ProjectsSection: React.FC<ProjectsSectionProps> = ({ onSelectProject }) => {
+export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
+  onSelectProject,
+  onStartProject,
+}) => {
   const [category, setCategory] = useState<ProjectCategory>('All');
   const [compactView, setCompactView] = useState(false);
   const [activeTech, setActiveTech] = useState<string | null>(null);
@@ -364,7 +368,7 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({ onSelectProjec
                       <motion.span
                         layoutId="project-filter-pill"
                         transition={{ type: 'spring', stiffness: 420, damping: 34 }}
-                        className="absolute inset-0 rounded-full bg-gradient-to-br from-[#7C3AED] to-[#4C1D95] shadow-[0_6px_16px_rgba(109,40,217,0.5),inset_0_1px_0_rgba(255,255,255,0.28)]"
+                        className="absolute inset-0 rounded-full bg-[#6D28D9] shadow-[0_6px_16px_rgba(109,40,217,0.48),inset_0_1px_0_rgba(255,255,255,0.22)]"
                       />
                     )}
                     <span className="relative z-10">{cat}</span>
@@ -810,7 +814,7 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({ onSelectProjec
                   </div>
 
                   {/* Subtle Client Inquiry Conversion Strip */}
-                  <div className="mt-10 flex flex-col gap-4 rounded-[26px] border border-white/[0.1] bg-gradient-to-r from-[#1D1540]/90 via-[#171134]/95 to-[#241638]/90 px-6 py-5 sm:flex-row sm:items-center sm:justify-between shadow-[-4px_-4px_14px_rgba(94,76,168,0.14),10px_14px_28px_rgba(4,2,14,0.58)]">
+                  <div className="mt-10 flex flex-col gap-4 rounded-[26px] border border-white/[0.1] bg-[#1B1436] px-6 py-5 sm:flex-row sm:items-center sm:justify-between shadow-[-4px_-4px_14px_rgba(94,76,168,0.14),10px_14px_28px_rgba(4,2,14,0.58)]">
                     <div className="flex items-start gap-3.5">
                       <span className="mt-0.5 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl neu-band-inset-sm text-[#FBBF24]">
                         <Sparkles className="h-4.5 w-4.5" aria-hidden="true" />
@@ -820,17 +824,19 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({ onSelectProjec
                           Need a high-converting website, booking system, or custom platform?
                         </p>
                         <p className="mt-0.5 text-xs sm:text-sm text-[var(--band-ink-muted)]">
-                          Built for speed, mobile clarity, and real business results — from school portals to SaaS MVPs.
+                          Start your project digitally in under a minute — choose scope, timeline, and budget to generate your brief instantly.
                         </p>
                       </div>
                     </div>
 
                     <MagneticWrap strength={0.16} className="self-start sm:self-center shrink-0">
                       <LiquidButton
-                        href="#contact"
                         variant="gold"
                         surface="band"
-                        onClick={() => playPress()}
+                        onClick={() => {
+                          playPress();
+                          onStartProject();
+                        }}
                         className="px-6 py-3 text-xs sm:text-sm"
                       >
                         <span>Start Your Project</span>

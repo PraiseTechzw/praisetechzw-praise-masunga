@@ -135,7 +135,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenCV }) => {
                   <motion.span
                     layoutId="nav-hover-pill"
                     transition={{ type: 'spring', stiffness: 460, damping: 32 }}
-                    className="absolute inset-0 rounded-full bg-gradient-to-br from-[#6D28D9] via-[#7C3AED] to-[#EA580C] shadow-[0_8px_22px_rgba(109,40,217,0.42),0_0_16px_rgba(249,115,22,0.28),inset_0_1px_0_rgba(255,255,255,0.35)]"
+                    className="absolute inset-0 rounded-full bg-[#6D28D9] dark:bg-[#7C3AED] shadow-[0_8px_22px_rgba(109,40,217,0.42),inset_0_1px_0_rgba(255,255,255,0.28)]"
                   />
                 )}
 
@@ -162,7 +162,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenCV }) => {
                   <span>{link.label}</span>
                   {isActive && !isHovered && (
                     <span
-                      className="h-1.5 w-1.5 rounded-full bg-gradient-to-br from-[#FBBF24] to-[#EA580C] shadow-[0_0_6px_rgba(249,115,22,0.75)]"
+                      className="h-1.5 w-1.5 rounded-full bg-[#EA580C] shadow-[0_0_6px_rgba(234,88,12,0.65)]"
                       aria-hidden="true"
                     />
                   )}
@@ -220,7 +220,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenCV }) => {
         <div className="absolute inset-0 bg-gradient-to-r from-transparent via-[#5B21B6]/18 dark:via-white/12 to-transparent" />
         <motion.div
           style={{ scaleX: smoothProgress, transformOrigin: '0% 50%' }}
-          className="absolute inset-0 bg-gradient-to-r from-[#7C3AED] via-[#F97316] to-[#FBBF24]"
+          className="absolute inset-0 bg-[#EA580C]"
         />
       </div>
 
@@ -253,7 +253,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenCV }) => {
                       <span className="inline-flex items-center gap-2.5">
                         {isActive && (
                           <span
-                            className="h-2 w-2 rounded-full bg-gradient-to-br from-[#FBBF24] to-[#EA580C] shadow-[0_0_6px_rgba(249,115,22,0.7)]"
+                            className="h-2 w-2 rounded-full bg-[#EA580C] shadow-[0_0_6px_rgba(234,88,12,0.65)]"
                             aria-hidden="true"
                           />
                         )}
@@ -315,7 +315,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenCV }) => {
                 <motion.span
                   layoutId="mobile-tab-active-pill"
                   transition={{ type: 'spring', stiffness: 460, damping: 34 }}
-                  className="absolute inset-0 rounded-full bg-gradient-to-br from-[#7C3AED]/14 to-[#F97316]/12 dark:from-[#7C3AED]/35 dark:to-[#4C1D95]/45 border border-[#7C3AED]/20 dark:border-violet-400/25"
+                  className="absolute inset-0 rounded-full bg-[#6D28D9]/12 dark:bg-[#6D28D9]/35 border border-[#6D28D9]/25 dark:border-violet-400/30"
                 />
               )}
               <Icon

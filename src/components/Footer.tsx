@@ -19,9 +19,10 @@ const CONTACT_EMAIL = 'praisetechzw@gmail.com';
 
 interface FooterProps {
   onOpenCV?: () => void;
+  onStartProject?: () => void;
 }
 
-export const Footer: React.FC<FooterProps> = ({ onOpenCV }) => {
+export const Footer: React.FC<FooterProps> = ({ onOpenCV, onStartProject }) => {
   const [copied, setCopied] = useState(false);
 
   const handleCopyEmail = async () => {
@@ -87,20 +88,36 @@ export const Footer: React.FC<FooterProps> = ({ onOpenCV }) => {
             {/* Right Tactile Action Cluster */}
             <div className="flex flex-col gap-3.5 sm:items-start lg:items-end">
               <div className="flex flex-wrap items-center gap-3">
-                <MagneticWrap strength={0.18}>
+                {onStartProject && (
+                  <MagneticWrap strength={0.18}>
+                    <LiquidButton
+                      variant="gold"
+                      surface="band"
+                      onClick={() => {
+                        playPress();
+                        onStartProject();
+                      }}
+                      className="px-6 py-3 text-sm"
+                    >
+                      <span>Start a Project</span>
+                      <ArrowUpRight
+                        className="liquid-accent-icon h-4 w-4 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
+                        aria-hidden="true"
+                      />
+                    </LiquidButton>
+                  </MagneticWrap>
+                )}
+
+                <MagneticWrap strength={0.16}>
                   <LiquidButton
                     href={`mailto:${CONTACT_EMAIL}`}
-                    variant="gold"
+                    variant={onStartProject ? 'violet' : 'gold'}
                     surface="band"
                     onClick={() => playPress()}
-                    className="px-6 py-3 text-sm"
+                    className="px-5 py-3 text-sm"
                   >
                     <Mail className="liquid-accent-icon h-4 w-4" aria-hidden="true" />
                     <span>Email Praise</span>
-                    <ArrowUpRight
-                      className="h-4 w-4 opacity-80 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:opacity-100"
-                      aria-hidden="true"
-                    />
                   </LiquidButton>
                 </MagneticWrap>
 

@@ -5,6 +5,7 @@ import { Hero } from './components/Hero';
 import { ProjectsSection } from './components/ProjectsSection';
 import { Footer } from './components/Footer';
 import { PortfolioModals } from './components/PortfolioModals';
+import { StartProjectModal } from './components/StartProjectModal';
 import { ProjectItem, ResearchNote } from './data/portfolio';
 import { setSoundEnabled } from './utils/sound';
 
@@ -27,6 +28,13 @@ export default function App() {
   const [selectedProject, setSelectedProject] = useState<ProjectItem | null>(null);
   const [selectedNote, setSelectedNote] = useState<ResearchNote | null>(null);
   const [cvOpen, setCvOpen] = useState(false);
+  const [startProjectOpen, setStartProjectOpen] = useState(false);
+  const [startProjectRef, setStartProjectRef] = useState<string | null>(null);
+
+  const openStartProject = (reference?: string) => {
+    setStartProjectRef(reference ?? null);
+    setStartProjectOpen(true);
+  };
 
   useEffect(() => {
     const root = document.documentElement;
@@ -56,12 +64,19 @@ export default function App() {
             }
             soundOn={soundOn}
             onToggleSound={() => setSoundOn((prev) => !prev)}
+            onStartProject={() => openStartProject()}
           />
 
-          <ProjectsSection onSelectProject={setSelectedProject} />
+          <ProjectsSection
+            onSelectProject={setSelectedProject}
+            onStartProject={(ref) => openStartProject(ref)}
+          />
         </main>
 
-        <Footer onOpenCV={() => setCvOpen(true)} />
+        <Footer
+          onOpenCV={() => setCvOpen(true)}
+          onStartProject={() => openStartProject()}
+        />
 
         <PortfolioModals
           selectedProject={selectedProject}
@@ -70,6 +85,16 @@ export default function App() {
           onCloseNote={() => setSelectedNote(null)}
           cvOpen={cvOpen}
           onCloseCV={() => setCvOpen(false)}
+          onStartProject={(ref) => {
+            setSelectedProject(null);
+            window.setTimeout(() => openStartProject(ref), 160);
+          }}
+        />
+
+        <StartProjectModal
+          open={startProjectOpen}
+          referenceProject={startProjectRef}
+          onClose={() => setStartProjectOpen(false)}
         />
       </div>
     </MotionConfig>

@@ -103,7 +103,7 @@ export const TechDock: React.FC<TechDockProps> = ({ activeTech, onSelectTech }) 
                 }
                 className={`group relative flex w-full flex-col items-center justify-center rounded-2xl border px-2 py-3.5 text-center transition-all duration-200 ${
                   isActive
-                    ? 'border-amber-300/60 bg-gradient-to-br from-[#7C3AED]/90 to-[#4C1D95]/95 text-white shadow-[0_10px_24px_rgba(109,40,217,0.52),0_0_16px_rgba(251,191,36,0.22),inset_0_1px_0_rgba(255,255,255,0.3)]'
+                    ? 'border-amber-300/65 bg-[#6D28D9] text-white shadow-[0_10px_24px_rgba(109,40,217,0.5),inset_0_1px_0_rgba(255,255,255,0.28)]'
                     : 'border-white/[0.06] bg-white/[0.025] text-white/85 hover:border-violet-400/45 hover:bg-white/[0.065] hover:text-white hover:shadow-[0_10px_24px_rgba(6,3,18,0.5),inset_0_1px_0_rgba(255,255,255,0.14)]'
                 }`}
               >

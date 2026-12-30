@@ -238,7 +238,7 @@
 
 /* Tactile orange primary button with bevel specular edge */
 .neu-cta-orange {
-  background: linear-gradient(135deg, #fb923c 0%, #f97316 32%, #ea580c 72%, #c2410c 100%);
+  background-color: #ea580c;
   box-shadow:
     -4px -4px 12px var(--shadow-light),
     0 10px 26px rgba(234, 88, 12, 0.36),
@@ -268,7 +268,7 @@
 
 /* Dark-band native orange CTA (same bevel language, tuned for deep indigo background) */
 .neu-band-cta-orange {
-  background: linear-gradient(135deg, #fb923c 0%, #f97316 32%, #ea580c 72%, #c2410c 100%);
+  background-color: #ea580c;
   box-shadow:
     -3px -3px 10px rgba(98, 78, 178, 0.18),
     0 10px 26px rgba(234, 88, 12, 0.38),
@@ -543,26 +543,13 @@
 .liquid-body-gold {
   position: absolute;
   inset: 10px 0 0 0;
-  background: linear-gradient(
-    180deg,
-    #fde047 0%,
-    #fbbf24 18%,
-    #f59e0b 46%,
-    #f97316 74%,
-    #ea580c 100%
-  );
+  background-color: #ea580c;
 }
 
 .liquid-body-violet {
   position: absolute;
   inset: 10px 0 0 0;
-  background: linear-gradient(
-    180deg,
-    #c4b5fd 0%,
-    #8b5cf6 32%,
-    #6d28d9 68%,
-    #4c1d95 100%
-  );
+  background-color: #6d28d9;
 }
 
 /* Rising micro water bubbles visible during hover fill */
