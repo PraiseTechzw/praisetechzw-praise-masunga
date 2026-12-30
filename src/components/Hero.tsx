@@ -13,7 +13,7 @@ import {
 import { MagneticWrap } from './MagneticWrap';
 import { LiquidButton } from './LiquidButton';
 import { Tooltip } from './Tooltip';
-import { playPop, playPress, playTick } from '../utils/sound';
+import { playPress, playSwitch, playTick } from '../utils/sound';
 
 import heroFullbleedImg from '../assets/images/opt/hero_fullbleed.webp';
 
@@ -87,7 +87,12 @@ export const Hero: React.FC<HeroProps> = ({
                 aria-checked={soundOn}
                 aria-label="Tactile UI sounds"
                 onClick={() => {
-                  playTick();
+                  const next = !soundOn;
+                  if (next) {
+                    playSwitch(true, true);
+                  } else {
+                    playSwitch(false);
+                  }
                   onToggleSound();
                 }}
                 className="inline-flex h-8 items-center gap-2 rounded-full px-2 text-xs font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] transition-colors whitespace-nowrap shrink-0"
@@ -129,7 +134,7 @@ export const Hero: React.FC<HeroProps> = ({
                 aria-checked={theme === 'dark'}
                 aria-label="Dark mode"
                 onClick={() => {
-                  playPop();
+                  playSwitch(theme !== 'dark');
                   onToggleTheme();
                 }}
                 className="inline-flex h-8 items-center gap-2 rounded-full px-2 text-xs font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] transition-colors whitespace-nowrap shrink-0"

@@ -13,7 +13,7 @@ import { MagneticWrap } from './MagneticWrap';
 import { LiquidButton } from './LiquidButton';
 import { SocialIcon } from './SocialIcons';
 import { SOCIAL_LINKS } from '../data/portfolio';
-import { playPop, playPress, playTick } from '../utils/sound';
+import { playChime, playPop, playPress, playTick } from '../utils/sound';
 
 const CONTACT_EMAIL = 'praisetechzw@gmail.com';
 
@@ -25,7 +25,7 @@ export const Footer: React.FC<FooterProps> = ({ onOpenCV }) => {
   const [copied, setCopied] = useState(false);
 
   const handleCopyEmail = async () => {
-    playPop();
+    playChime();
     try {
       await navigator.clipboard.writeText(CONTACT_EMAIL);
     } catch {

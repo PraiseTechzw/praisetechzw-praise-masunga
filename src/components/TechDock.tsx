@@ -4,7 +4,7 @@ import { Layers, X } from 'lucide-react';
 import { TECHNOLOGIES, PROJECTS } from '../data/portfolio';
 import { TechLogo } from './TechLogo';
 import { Tooltip } from './Tooltip';
-import { playPop, playTick } from '../utils/sound';
+import { playHover, playPop, playTick } from '../utils/sound';
 
 interface TechDockProps {
   activeTech: string | null;
@@ -90,6 +90,7 @@ export const TechDock: React.FC<TechDockProps> = ({ activeTech, onSelectTech }) 
                 whileHover={{ y: -3, scale: 1.03 }}
                 whileTap={{ scale: 0.96 }}
                 transition={{ type: 'spring', stiffness: 460, damping: 24 }}
+                onMouseEnter={() => playHover()}
                 onClick={() => {
                   playPop();
                   onSelectTech(isActive ? null : tech.name);

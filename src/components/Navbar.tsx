@@ -4,7 +4,7 @@ import { Download, Menu, X, ArrowUpRight, Home, Briefcase, Layers, Mail } from '
 import { BrandMark } from './BrandMark';
 import { MagneticWrap } from './MagneticWrap';
 import { LiquidButton } from './LiquidButton';
-import { playPress, playTick } from '../utils/sound';
+import { playHover, playPress, playTick } from '../utils/sound';
 
 interface NavbarProps {
   onOpenCV: () => void;
@@ -115,7 +115,10 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenCV }) => {
                 key={link.href}
                 href={link.href}
                 aria-current={isActive ? 'page' : undefined}
-                onMouseEnter={() => setHoveredId(link.id)}
+                onMouseEnter={() => {
+                  if (hoveredId !== link.id) playHover();
+                  setHoveredId(link.id);
+                }}
                 onFocus={() => setHoveredId(link.id)}
                 onBlur={() => setHoveredId(null)}
                 onClick={() => handleLinkClick(link.id)}

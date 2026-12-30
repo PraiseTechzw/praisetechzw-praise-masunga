@@ -33,7 +33,7 @@ import { LiquidButton } from './LiquidButton';
 import { TechLogo } from './TechLogo';
 import { SocialIcon } from './SocialIcons';
 import { Tooltip } from './Tooltip';
-import { playPop, playTick } from '../utils/sound';
+import { playChime, playClose, playPop, playTick } from '../utils/sound';
 
 const KNOWN_TECH_LOGOS = new Set([
   'Flutter',
@@ -240,7 +240,7 @@ const DrawerShell: React.FC<DrawerShellProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  playTick();
+                  playClose();
                   onClose();
                 }}
                 aria-label="Close drawer"
@@ -286,7 +286,7 @@ export const PortfolioModals: React.FC<PortfolioModalsProps> = ({
   const [cvCopied, setCvCopied] = useState(false);
 
   const handleCopyCvSummary = async () => {
-    playPop();
+    playChime();
     const text =
       'Praise Masunga (PraiseTechzw) — Software Engineer & Product Builder based in Harare, Zimbabwe (Remote). Featured products: AirLink, WordVerse, Tsoro, ORIA — Offline Bible Sanctuary, Campus Market (Founder & CEO), PayYigi, and NeriaAI. Web platforms: Mitchell College, GlobeDk Elite Academy, Welfare Trust of Zimbabwe, Appixia Softwares, and Wils Hotel Supreme Conference Booking Portal. Contact: praisetechzw@gmail.com | linkedin.com/in/praisemasunga | github.com/PraiseTechzw | praisetech.tech';
     try {

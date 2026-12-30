@@ -24,13 +24,18 @@ import {
   Search,
   X,
   SlidersHorizontal,
+  Maximize2,
+  CheckCircle2,
+  Calendar,
+  Award,
 } from 'lucide-react';
 import { PROJECTS, ProjectCategory, ProjectItem } from '../data/portfolio';
 import { TechDock } from './TechDock';
 import { TiltSurface } from './TiltSurface';
 import { MagneticWrap } from './MagneticWrap';
 import { LiquidButton } from './LiquidButton';
-import { playPop, playPress, playTick } from '../utils/sound';
+import { Tooltip } from './Tooltip';
+import { playClose, playHover, playOpen, playPop, playPress, playTick, playZoom } from '../utils/sound';
 
 interface ProjectsSectionProps {
   onSelectProject: (project: ProjectItem) => void;
@@ -140,15 +145,61 @@ const PreloadedImage: React.FC<{
   );
 };
 
+/**
+ * Lazy-loaded high-resolution preview with shimmer placeholder and crisp blur-to-sharp reveal.
+ */
+const LazyClientPreview: React.FC<{
+  src: string;
+  alt: string;
+  className?: string;
+}> = ({ src, alt, className = '' }) => {
+  const [loaded, setLoaded] = useState(false);
+
+  return (
+    <>
+      {!loaded && (
+        <span
+          className="pointer-events-none absolute inset-0 animate-pulse bg-gradient-to-r from-[#16102E] via-[#261B4D] to-[#16102E]"
+          aria-hidden="true"
+        />
+      )}
+      <img
+        src={src}
+        alt={alt}
+        loading="lazy"
+        decoding="async"
+        onLoad={() => setLoaded(true)}
+        className={`${className} transition-[opacity,filter,transform] duration-700 ease-[cubic-bezier(0.22,0.61,0.36,1)] ${
+          loaded ? 'opacity-100 blur-0' : 'opacity-0 blur-[8px]'
+        }`}
+      />
+    </>
+  );
+};
+
 export const ProjectsSection: React.FC<ProjectsSectionProps> = ({ onSelectProject }) => {
   const [category, setCategory] = useState<ProjectCategory>('All');
   const [compactView, setCompactView] = useState(false);
   const [activeTech, setActiveTech] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [previewSite, setPreviewSite] = useState<ProjectItem | null>(null);
 
-  // Warm browser cache for every cover image so card previews & detail drawers feel instant
+  // Close zoom lightbox on Escape
   useEffect(() => {
-    PROJECTS.forEach((p) => {
+    if (!previewSite) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        playClose();
+        setPreviewSite(null);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [previewSite]);
+
+  // Warm browser cache for featured product covers so detail drawers open instantly
+  useEffect(() => {
+    PROJECTS.filter((p) => p.group === 'product').forEach((p) => {
       if (p.coverImage) {
         const img = new Image();
         img.decoding = 'async';
@@ -454,7 +505,7 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({ onSelectProjec
                           <button
                             type="button"
                             onClick={() => {
-                              playPop();
+                              playOpen();
                               onSelectProject(project);
                             }}
                             className={`group relative flex h-full min-h-[234px] w-full flex-col justify-between overflow-hidden rounded-[24px] border bg-gradient-to-br ${project.gradientClass} ${CARD_BORDER_MAP[project.mockupTheme]} text-left shadow-[-5px_-5px_16px_rgba(94,76,168,0.16),10px_14px_30px_rgba(4,2,14,0.68),inset_0_1px_0_rgba(255,255,255,0.2)] transition-all duration-200 hover:shadow-[-6px_-6px_18px_rgba(118,96,204,0.22),12px_18px_38px_rgba(4,2,14,0.78),inset_0_1px_0_rgba(255,255,255,0.3)]`}
@@ -566,18 +617,11 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({ onSelectProjec
                     {webPlatforms.map((site) => (
                       <article
                         key={site.id}
-                        className="group relative flex flex-col justify-between overflow-hidden rounded-[24px] border border-white/[0.11] neu-band-raised transition-all duration-300 hover:-translate-y-1.5 hover:border-violet-400/55 hover:shadow-[-6px_-6px_20px_rgba(118,96,204,0.2),14px_20px_42px_rgba(4,2,14,0.78),inset_0_1px_0_rgba(255,255,255,0.16)]"
+                        onMouseEnter={() => playHover()}
+                        className="group relative flex flex-col justify-between overflow-hidden rounded-[24px] border border-white/[0.11] neu-band-raised transition-all duration-300 hover:-translate-y-1.5 hover:border-violet-400/55 hover:shadow-[-6px_-6px_20px_rgba(118,96,204,0.22),16px_22px_46px_rgba(4,2,14,0.82),inset_0_1px_0_rgba(255,255,255,0.18)]"
                       >
-                        {/* Sleek Browser Window Frame with Polished Live Screenshot */}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            playPop();
-                            onSelectProject(site);
-                          }}
-                          aria-label={`View case study details for ${site.name}`}
-                          className="relative block w-full text-left focus-visible:outline-offset-[-2px]"
-                        >
+                        {/* Sleek Browser Window Frame with Lazy High-Res Preview & Zoom */}
+                        <div className="relative">
                           {/* Refined Frosted Window Chrome Strip */}
                           <div className="flex items-center gap-2 border-b border-white/[0.09] bg-[#0B071C]/86 px-3.5 py-2.5 backdrop-blur-xl backdrop-saturate-150">
                             <span className="flex items-center gap-1.5 shrink-0" aria-hidden="true">
@@ -596,8 +640,10 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({ onSelectProjec
                             </div>
 
                             <span
-                              className={`shrink-0 inline-flex items-center gap-1 font-mono text-[9.5px] font-semibold uppercase tracking-[0.08em] ${
-                                site.status === 'Live' ? 'text-emerald-300' : 'text-amber-300'
+                              className={`shrink-0 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[9.5px] font-semibold uppercase tracking-[0.06em] ${
+                                site.status === 'Live'
+                                  ? 'border-emerald-400/35 bg-emerald-400/12 text-emerald-300'
+                                  : 'border-amber-400/35 bg-amber-400/12 text-amber-300'
                               }`}
                             >
                               <span
@@ -610,62 +656,124 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({ onSelectProjec
                             </span>
                           </div>
 
-                          {/* Crisp Optimized Website Screenshot */}
+                          {/* Lazy-Loaded High-Resolution Screenshot with Smooth Hover Zoom & Light Sweep */}
                           <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#0E0A20]">
-                            {site.coverImage ? (
-                              <PreloadedImage
-                                src={site.coverImage}
-                                alt={`${site.name} live website screenshot`}
-                                className="h-full w-full object-cover object-top transition-transform duration-700 ease-out group-hover:scale-[1.04]"
-                              />
-                            ) : (
-                              <div className="flex h-full w-full items-center justify-center">
-                                <ProjectIcon
-                                  iconKey={site.iconKey}
-                                  color={site.accentHex}
-                                  size="h-9 w-9"
+                            <button
+                              type="button"
+                              onClick={() => {
+                                playOpen();
+                                onSelectProject(site);
+                              }}
+                              aria-label={`View case study details for ${site.name}`}
+                              className="block h-full w-full text-left focus-visible:outline-offset-[-2px]"
+                            >
+                              {site.coverImage ? (
+                                <LazyClientPreview
+                                  src={site.coverImage}
+                                  alt={`${site.name} high-resolution website preview`}
+                                  className="h-full w-full object-cover object-top group-hover:scale-[1.075]"
                                 />
-                              </div>
-                            )}
+                              ) : (
+                                <div className="flex h-full w-full items-center justify-center">
+                                  <ProjectIcon
+                                    iconKey={site.iconKey}
+                                    color={site.accentHex}
+                                    size="h-9 w-9"
+                                  />
+                                </div>
+                              )}
+                            </button>
 
-                            {/* Subtle bottom gradient for seamless frame-to-card blend */}
+                            {/* Diagonal specular glass light sweep on hover */}
                             <div
-                              className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#16102E]/88 via-[#16102E]/25 to-transparent"
+                              className="pointer-events-none absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/[0.13] to-transparent skew-x-[-18deg] transition-transform duration-1000 ease-[cubic-bezier(0.22,0.61,0.36,1)] group-hover:translate-x-[135%]"
                               aria-hidden="true"
                             />
 
-                            {/* Hover Case Study Reveal Cue */}
+                            {/* Subtle bottom gradient for seamless frame-to-card blend */}
+                            <div
+                              className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#16102E]/92 via-[#16102E]/35 to-transparent"
+                              aria-hidden="true"
+                            />
+
+                            {/* Fullscreen Hi-Res Preview Zoom Button */}
+                            {site.coverImage && (
+                              <Tooltip content="Zoom full preview" position="top" className="absolute right-3 top-3 z-10">
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    playZoom();
+                                    setPreviewSite(site);
+                                  }}
+                                  aria-label={`Zoom high-resolution preview of ${site.name}`}
+                                  className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/25 bg-[#0B071C]/72 text-white backdrop-blur-xl backdrop-saturate-150 shadow-[0_6px_18px_rgba(4,2,14,0.5)] opacity-85 sm:opacity-0 transition-all duration-300 group-hover:opacity-100 hover:scale-110 hover:border-amber-300/60 hover:text-[#FDE68A]"
+                                >
+                                  <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                </button>
+                              </Tooltip>
+                            )}
+
+                            {/* Structured Hover Case Study Cue */}
                             <span
-                              className="pointer-events-none absolute bottom-3 right-3 inline-flex items-center gap-1 rounded-full border border-white/22 bg-[#0B071C]/72 px-3 py-1 text-[11px] font-semibold text-white backdrop-blur-xl backdrop-saturate-150 shadow-[0_8px_20px_rgba(4,2,14,0.45)] opacity-0 translate-y-1.5 transition-all duration-300 group-hover:opacity-100 group-hover:translate-y-0"
+                              className="pointer-events-none absolute bottom-3 right-3 inline-flex items-center gap-1 rounded-full border border-white/22 bg-[#0B071C]/74 px-3 py-1 text-[11px] font-semibold text-white backdrop-blur-xl backdrop-saturate-150 shadow-[0_8px_20px_rgba(4,2,14,0.45)] opacity-0 translate-y-1.5 transition-all duration-300 group-hover:opacity-100 group-hover:translate-y-0"
                               aria-hidden="true"
                             >
-                              <span>Case Study</span>
+                              <span>Open Case Study</span>
                               <ArrowUpRight className="h-3 w-3 text-[#FBBF24]" />
                             </span>
                           </div>
-                        </button>
+                        </div>
 
-                        {/* Client-Focused Body Copy & Dual Actions */}
+                        {/* Client-Focused Body Copy, Structured Case-Study Badges & Dual Actions */}
                         <div className="flex flex-1 flex-col justify-between p-5 pt-4">
                           <div>
-                            <p className="text-[11px] font-semibold text-[#FDBA74]/95">
-                              {site.categoryLabel}
-                              {site.role ? ` · ${site.role}` : ''}
-                            </p>
-                            <h4 className="mt-1 font-display text-[19px] font-extrabold text-white leading-snug group-hover:text-[#FDE68A] transition-colors duration-200">
+                            {/* Structured Case-Study Metadata Badge Row */}
+                            <div className="flex flex-wrap items-center gap-1.5 mb-2.5">
+                              <span className="inline-flex items-center gap-1 rounded-md border border-violet-400/30 bg-violet-500/15 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-[0.06em] text-[#DDD6FE]">
+                                <Award className="h-2.5 w-2.5 text-[#C4B5FD]" aria-hidden="true" />
+                                <span>Case Study</span>
+                              </span>
+                              <span className="inline-flex items-center gap-1 rounded-md border border-white/10 bg-white/[0.045] px-2 py-0.5 font-mono text-[10px] font-medium text-[var(--band-ink-muted)] tabular-nums">
+                                <Calendar className="h-2.5 w-2.5" aria-hidden="true" />
+                                <span>{site.year}</span>
+                              </span>
+                              <span className="inline-flex items-center rounded-md border border-amber-400/25 bg-amber-400/10 px-2 py-0.5 text-[10px] font-semibold text-[#FDE68A]">
+                                {site.categoryLabel}
+                              </span>
+                            </div>
+
+                            <h4 className="font-display text-[19px] font-extrabold text-white leading-snug group-hover:text-[#FDE68A] transition-colors duration-200">
                               {site.name}
                             </h4>
-                            <p className="mt-1.5 text-xs sm:text-[13.5px] leading-[1.62] text-[var(--band-ink-muted)]">
+                            {site.role && (
+                              <p className="mt-0.5 text-[11.5px] font-medium text-[#C4B5FD]/90">
+                                {site.role}
+                              </p>
+                            )}
+                            <p className="mt-2 text-xs sm:text-[13.5px] leading-[1.62] text-[var(--band-ink-muted)]">
                               {site.summary}
                             </p>
 
+                            {/* Structured Deliverable Micro-Badges */}
                             {site.deliverables && site.deliverables.length > 0 && (
-                              <p className="mt-3 text-[11.5px] font-medium text-emerald-300/90 leading-snug">
-                                {site.deliverables.slice(0, 3).join(' · ')}
-                              </p>
+                              <div className="mt-3 flex flex-wrap gap-1.5">
+                                {site.deliverables.slice(0, 3).map((item) => (
+                                  <span
+                                    key={item}
+                                    className="inline-flex items-center gap-1 rounded-full border border-emerald-400/20 bg-emerald-400/[0.08] px-2.5 py-0.5 text-[10.5px] font-medium text-emerald-200"
+                                  >
+                                    <CheckCircle2
+                                      className="h-2.5 w-2.5 text-emerald-400 shrink-0"
+                                      aria-hidden="true"
+                                    />
+                                    <span>{item}</span>
+                                  </span>
+                                ))}
+                              </div>
                             )}
 
-                            <p className="mt-2 font-mono text-[10.5px] text-[#C4B5FD]/80">
+                            <p className="mt-3 font-mono text-[10.5px] text-[#C4B5FD]/78">
                               {site.stack.join(' · ')}
                             </p>
                           </div>
@@ -674,7 +782,7 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({ onSelectProjec
                             <button
                               type="button"
                               onClick={() => {
-                                playPop();
+                                playOpen();
                                 onSelectProject(site);
                               }}
                               className="inline-flex items-center gap-1.5 text-xs font-semibold text-white hover:text-[#FB923C] transition-colors"
@@ -742,6 +850,92 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({ onSelectProjec
           <TechDock activeTech={activeTech} onSelectTech={setActiveTech} />
         </div>
       </div>
+
+      {/* Fullscreen High-Resolution Website Preview Lightbox */}
+      <AnimatePresence>
+        {previewSite && previewSite.coverImage && (
+          <motion.div
+            role="dialog"
+            aria-modal="true"
+            aria-label={`${previewSite.name} high-resolution preview`}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.2 }}
+            onClick={() => {
+              playClose();
+              setPreviewSite(null);
+            }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-[#060312]/80 p-4 sm:p-8 backdrop-blur-2xl backdrop-saturate-150"
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.94, y: 14 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 10 }}
+              transition={{ type: 'spring', stiffness: 360, damping: 32 }}
+              onClick={(e) => e.stopPropagation()}
+              className="relative w-full max-w-[1040px] overflow-hidden rounded-[26px] border border-white/15 bg-[#120D24] shadow-[0_30px_90px_rgba(2,1,12,0.85)]"
+            >
+              {/* Frosted Lightbox Top Browser Bar */}
+              <div className="flex items-center justify-between gap-3 border-b border-white/10 bg-[#0B071C]/90 px-4 py-3 backdrop-blur-xl">
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="hidden sm:flex items-center gap-1.5 shrink-0" aria-hidden="true">
+                    <span className="h-2.5 w-2.5 rounded-full bg-rose-400/80" />
+                    <span className="h-2.5 w-2.5 rounded-full bg-amber-400/80" />
+                    <span className="h-2.5 w-2.5 rounded-full bg-emerald-400/80" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="font-display text-sm font-bold text-white truncate">
+                      {previewSite.name}
+                    </p>
+                    <p className="font-mono text-[10.5px] text-[var(--band-ink-muted)] truncate">
+                      {previewSite.domain ?? previewSite.categoryLabel}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = previewSite;
+                      playOpen();
+                      setPreviewSite(null);
+                      onSelectProject(target);
+                    }}
+                    className="neu-band-raised-sm hidden sm:inline-flex items-center gap-1.5 rounded-full border border-white/12 px-3.5 py-1.5 text-xs font-semibold text-white hover:border-amber-400/50 hover:text-[#FDE68A]"
+                  >
+                    <span>Case Study</span>
+                    <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                  <Tooltip content="Close preview (Esc)" position="bottom">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        playClose();
+                        setPreviewSite(null);
+                      }}
+                      aria-label="Close high-resolution preview"
+                      className="neu-band-raised-sm inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/15 text-white hover:border-rose-400/50 hover:text-rose-200"
+                    >
+                      <X className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  </Tooltip>
+                </div>
+              </div>
+
+              <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#0E0A20]">
+                <img
+                  src={previewSite.coverImage}
+                  alt={`${previewSite.name} full-resolution preview`}
+                  decoding="async"
+                  className="h-full w-full object-contain sm:object-cover object-top"
+                />
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </section>
   );
 };
