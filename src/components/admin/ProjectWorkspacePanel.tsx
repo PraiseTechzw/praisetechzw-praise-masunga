@@ -23,6 +23,9 @@ import {
   AlertTriangle,
   ArrowRight,
   Clock,
+  Timer,
+  Megaphone,
+  CheckSquare,
 } from 'lucide-react';
 import {
   PROJECT_STAGES,
@@ -55,8 +58,16 @@ import {
 import { WorkspaceInspectorDrawer } from './WorkspaceInspectorDrawer';
 import { WorkspaceRepoAuditView } from './WorkspaceRepoAuditView';
 import { WorkspaceKanbanBoard } from './WorkspaceKanbanBoard';
+import { TaskDetailDrawer } from './TaskDetailDrawer';
+import { WorkspaceSprintsView } from './WorkspaceSprintsView';
+import { WorkspaceChangelogPanel } from './WorkspaceChangelogPanel';
+import type {
+  ChangelogEntry,
+  UpsertChangelogInput,
+  WorkspaceSprint,
+} from '../../lib/projectOsExtras';
 
-type WorkspaceView = 'pipeline' | 'tasks' | 'matrix' | 'roadmap' | 'audit';
+type WorkspaceView = 'pipeline' | 'tasks' | 'sprints' | 'matrix' | 'roadmap' | 'audit' | 'changelog';
 type QuickFilter =
   | 'all'
   | 'private'
@@ -71,9 +82,12 @@ interface ProjectWorkspacePanelProps {
   username: string;
   projects: WorkspaceProject[];
   tasks: WorkspaceTask[];
+  sprints?: WorkspaceSprint[];
+  changelogEntries?: ChangelogEntry[];
   ghSnapshot: GitHubSnapshot | null;
   onRefreshGitHub: () => Promise<void>;
   onSendToPortfolio: (project: WorkspaceProject) => void;
+  onOpenPublicChangelog?: () => void;
   onNotify: (msg: string, tone?: 'success' | 'info' | 'warning' | 'error') => void;
 }
 
@@ -95,9 +109,12 @@ export const ProjectWorkspacePanel: React.FC<ProjectWorkspacePanelProps> = ({
   username,
   projects,
   tasks,
+  sprints = [],
+  changelogEntries = [],
   ghSnapshot,
   onRefreshGitHub,
   onSendToPortfolio,
+  onOpenPublicChangelog,
   onNotify,
 }) => {
   const [view, setView] = useState<WorkspaceView>('pipeline');
@@ -116,6 +133,10 @@ export const ProjectWorkspacePanel: React.FC<ProjectWorkspacePanelProps> = ({
   // Inspector drawer state
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [editingProject, setEditingProject] = useState<WorkspaceProject | null>(null);
+
+  // Task detail drawer state
+  const [editingTask, setEditingTask] = useState<WorkspaceTask | null>(null);
+  const [changelogSeed, setChangelogSeed] = useState<Partial<UpsertChangelogInput> | null>(null);
 
   // Inline quick task creation inside task board
   const [colDraft, setColDraft] = useState<Record<string, string>>({});
@@ -590,9 +611,11 @@ export const ProjectWorkspacePanel: React.FC<ProjectWorkspacePanelProps> = ({
               [
                 { id: 'pipeline', label: 'Kanban', Icon: Kanban },
                 { id: 'tasks', label: 'Tasks', Icon: ListTodo },
+                { id: 'sprints', label: 'Sprints', Icon: Timer },
                 { id: 'matrix', label: 'Matrix', Icon: Table2 },
                 { id: 'roadmap', label: 'Roadmap', Icon: CalendarRange },
                 { id: 'audit', label: 'Repo Audit', Icon: ShieldCheck },
+                { id: 'changelog', label: 'Changelog', Icon: Megaphone },
               ] as const
             ).map((item) => {
               const active = view === item.id;
@@ -764,13 +787,15 @@ export const ProjectWorkspacePanel: React.FC<ProjectWorkspacePanelProps> = ({
                               <Circle className="h-3.5 w-3.5 text-white/35 hover:text-white" aria-hidden="true" />
                             )}
                           </button>
-                          <p
-                            className={`text-xs flex-1 leading-snug ${
+                          <button
+                            type="button"
+                            onClick={() => setEditingTask(t)}
+                            className={`text-xs flex-1 leading-snug text-left hover:text-violet-300 transition-colors ${
                               t.status === 'done' ? 'line-through text-white/40' : 'text-white'
                             }`}
                           >
                             {t.title}
-                          </p>
+                          </button>
                           <button
                             type="button"
                             onClick={() => void deleteWorkspaceTask(t)}
@@ -791,6 +816,24 @@ export const ProjectWorkspacePanel: React.FC<ProjectWorkspacePanelProps> = ({
                           >
                             {TASK_KIND_META[t.kind].label}
                           </span>
+                          {t.subtasks && t.subtasks.length > 0 && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-white/[0.06] px-2 py-0.5 font-mono text-white/65">
+                              <CheckSquare className="h-2.5 w-2.5" aria-hidden="true" />
+                              {t.subtasks.filter((s) => s.done).length}/{t.subtasks.length}
+                            </span>
+                          )}
+                          {t.dueDate && (
+                            <span
+                              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-mono ${
+                                t.status !== 'done' && t.dueDate < new Date().toISOString().slice(0, 10)
+                                  ? 'bg-rose-500/20 text-rose-300'
+                                  : 'bg-white/[0.06] text-white/60'
+                              }`}
+                            >
+                              <Clock className="h-2.5 w-2.5" aria-hidden="true" />
+                              {t.dueDate.slice(5)}
+                            </span>
+                          )}
                           {proj && (
                             <button
                               type="button"
@@ -1017,6 +1060,41 @@ export const ProjectWorkspacePanel: React.FC<ProjectWorkspacePanelProps> = ({
         </div>
       )}
 
+      {/* ──────────────────── VIEW: SPRINTS ──────────────────── */}
+      {view === 'sprints' && (
+        <WorkspaceSprintsView
+          sprints={sprints}
+          projects={projects}
+          tasks={tasks}
+          onInspectTask={(t) => setEditingTask(t)}
+          onDraftChangelog={(sprint, doneTasks) => {
+            setChangelogSeed({
+              title: `${sprint.name} Shipped`,
+              version: sprint.milestoneTag,
+              category: 'milestone',
+              summary: sprint.goal || `Completed ${doneTasks.length} tasks during ${sprint.name}.`,
+              highlights: doneTasks.map((t) => t.title).slice(0, 10),
+              dateKey: new Date().toISOString().slice(0, 10),
+              published: true,
+              pinned: false,
+            });
+            setView('changelog');
+          }}
+          onNotify={onNotify}
+        />
+      )}
+
+      {/* ──────────────────── VIEW: CHANGELOG ──────────────────── */}
+      {view === 'changelog' && (
+        <WorkspaceChangelogPanel
+          entries={changelogEntries}
+          draftSeed={changelogSeed}
+          onClearSeed={() => setChangelogSeed(null)}
+          onOpenPublicChangelog={onOpenPublicChangelog}
+          onNotify={onNotify}
+        />
+      )}
+
       {/* ──────────────────── VIEW: REPO AUDIT ──────────────────── */}
       {view === 'audit' && (
         <WorkspaceRepoAuditView
@@ -1054,6 +1132,31 @@ export const ProjectWorkspacePanel: React.FC<ProjectWorkspacePanelProps> = ({
         onSendToPortfolio={(proj) => {
           setDrawerOpen(false);
           onSendToPortfolio(proj);
+        }}
+      />
+
+      {/* Task Detail Slide-over (subtasks, due dates, sprint, milestone) */}
+      <TaskDetailDrawer
+        open={Boolean(editingTask)}
+        task={editingTask}
+        projects={projects}
+        sprints={sprints}
+        onClose={() => setEditingTask(null)}
+        onSave={async (task, patch) => {
+          try {
+            await patchWorkspaceTask(task, patch);
+            onNotify('Task updated', 'success');
+          } catch (err) {
+            onNotify(err instanceof Error ? err.message : 'Unable to save task.', 'error');
+          }
+        }}
+        onDelete={async (task) => {
+          try {
+            await deleteWorkspaceTask(task);
+            onNotify('Task deleted', 'info');
+          } catch (err) {
+            onNotify(err instanceof Error ? err.message : 'Unable to delete task.', 'error');
+          }
         }}
       />
     </div>

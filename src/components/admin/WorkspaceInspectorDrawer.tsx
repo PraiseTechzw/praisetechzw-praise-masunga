@@ -61,6 +61,10 @@ const DEFAULT_DRAFT: UpsertWorkspaceProjectInput = {
   targetDate: '',
   progress: 0,
   stack: [],
+  platforms: [],
+  screenshotUrl: '',
+  downloadUrl: '',
+  milestone: '',
   hasDeploy: false,
   hasRelease: false,
   hasTag: false,
@@ -70,6 +74,16 @@ const DEFAULT_DRAFT: UpsertWorkspaceProjectInput = {
   notes: '',
   portfolioId: '',
 };
+
+const PLATFORM_OPTIONS: Array<{ id: NonNullable<WorkspaceProject['platforms']>[number]; label: string }> = [
+  { id: 'android', label: 'Android' },
+  { id: 'playstore', label: 'Play Store' },
+  { id: 'web', label: 'Web' },
+  { id: 'linux', label: 'Linux' },
+  { id: 'windows', label: 'Windows' },
+  { id: 'desktop', label: 'Desktop' },
+  { id: 'wearos', label: 'Wear OS' },
+];
 
 const READINESS_ITEMS: Array<{
   key: 'hasDeploy' | 'hasRelease' | 'hasTag' | 'hasReadme' | 'hasTests' | 'onPortfolio';
@@ -121,6 +135,10 @@ export const WorkspaceInspectorDrawer: React.FC<WorkspaceInspectorDrawerProps> =
         targetDate: project.targetDate,
         progress: project.progress,
         stack: project.stack,
+        platforms: project.platforms ?? [],
+        screenshotUrl: project.screenshotUrl ?? '',
+        downloadUrl: project.downloadUrl ?? '',
+        milestone: project.milestone ?? '',
         hasDeploy: project.hasDeploy,
         hasRelease: project.hasRelease,
         hasTag: project.hasTag,
@@ -494,6 +512,88 @@ export const WorkspaceInspectorDrawer: React.FC<WorkspaceInspectorDrawerProps> =
                       className="neu-admin-inset-sm h-9 w-full rounded-xl px-3 text-xs text-white focus:outline-none focus:ring-1 focus:ring-[#2563EB]"
                     />
                   </label>
+                </div>
+
+                {/* Portfolio Showcase Carry-Over: Platforms, Screenshot, Release Download */}
+                <div className="space-y-2.5 border-t border-white/[0.06] pt-3">
+                  <p className="text-[11px] font-semibold text-white/75">
+                    Portfolio Showcase Details (carried over on promote)
+                  </p>
+                  <div>
+                    <span className="block text-[10px] uppercase tracking-wider text-white/45 mb-1.5">
+                      Platform Icons
+                    </span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {PLATFORM_OPTIONS.map((opt) => {
+                        const selected = (draft.platforms ?? []).includes(opt.id);
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => {
+                              const current = draft.platforms ?? [];
+                              const next = selected
+                                ? current.filter((p) => p !== opt.id)
+                                : [...current, opt.id];
+                              setDraft({ ...draft, platforms: next });
+                            }}
+                            className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold border transition-colors ${
+                              selected
+                                ? 'bg-violet-500/20 text-violet-200 border-violet-400/50'
+                                : 'bg-white/[0.03] text-white/55 border-white/[0.08] hover:text-white'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <label className="space-y-1">
+                      <span className="text-[11px] text-white/50">Screenshot URL</span>
+                      <input
+                        type="text"
+                        value={draft.screenshotUrl ?? ''}
+                        onChange={(e) => setDraft({ ...draft, screenshotUrl: e.target.value })}
+                        placeholder="https://... or /og-cover.jpg"
+                        className="neu-admin-inset-sm h-9 w-full rounded-xl px-3 text-xs text-white focus:outline-none focus:ring-1 focus:ring-[#2563EB]"
+                      />
+                    </label>
+                    <label className="space-y-1">
+                      <span className="text-[11px] text-white/50">Direct Download URL</span>
+                      <input
+                        type="text"
+                        value={draft.downloadUrl ?? ''}
+                        onChange={(e) => setDraft({ ...draft, downloadUrl: e.target.value })}
+                        placeholder="https://github.com/.../releases/..."
+                        className="neu-admin-inset-sm h-9 w-full rounded-xl px-3 text-xs text-white focus:outline-none focus:ring-1 focus:ring-[#2563EB]"
+                      />
+                    </label>
+                  </div>
+                  <label className="block space-y-1">
+                    <span className="text-[11px] text-white/50">Active Release Milestone</span>
+                    <input
+                      type="text"
+                      value={draft.milestone ?? ''}
+                      onChange={(e) => setDraft({ ...draft, milestone: e.target.value })}
+                      placeholder="e.g. v2.0 Public Beta"
+                      className="neu-admin-inset-sm h-9 w-full rounded-xl px-3 text-xs text-white focus:outline-none focus:ring-1 focus:ring-[#2563EB]"
+                    />
+                  </label>
+                  {draft.screenshotUrl &&
+                    (draft.screenshotUrl.startsWith('http://') ||
+                      draft.screenshotUrl.startsWith('https://') ||
+                      (draft.screenshotUrl.startsWith('/') &&
+                        !draft.screenshotUrl.startsWith('//'))) && (
+                      <div className="overflow-hidden rounded-xl border border-white/[0.08] bg-black/30 aspect-[16/9] max-h-32">
+                        <img
+                          src={draft.screenshotUrl}
+                          alt="Project screenshot preview"
+                          className="h-full w-full object-cover"
+                        />
+                      </div>
+                    )}
                 </div>
 
                 {linkedTasks.length === 0 && (

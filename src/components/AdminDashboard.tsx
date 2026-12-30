@@ -99,6 +99,14 @@ import {
   subscribeWorkspaceProjects,
   subscribeWorkspaceTasks,
 } from '../lib/workspaceData';
+import {
+  ChangelogEntry,
+  WorkspaceSprint,
+  subscribeChangelogEntries,
+  subscribeWorkspaceSprints,
+} from '../lib/projectOsExtras';
+import { CommandPalette, type CommandItem } from './CommandPalette';
+import { AdminMobileBottomBar } from './admin/AdminMobileBottomBar';
 import { AdminAuthGate, AdminAuthLoading } from './admin/AdminAuthGate';
 import { BrandMark } from './BrandMark';
 import { playChime, playClose, playOpen, playPop, playPress, playTick } from '../utils/sound';
@@ -229,6 +237,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
   const [managedProjects, setManagedProjects] = useState<ManagedProjectRecord[]>([]);
   const [workspaceProjects, setWorkspaceProjects] = useState<WorkspaceProject[]>([]);
   const [workspaceTasks, setWorkspaceTasks] = useState<WorkspaceTask[]>([]);
+  const [workspaceSprints, setWorkspaceSprints] = useState<WorkspaceSprint[]>([]);
+  const [changelogEntries, setChangelogEntries] = useState<ChangelogEntry[]>([]);
+  const [cmdPaletteOpen, setCmdPaletteOpen] = useState(false);
   const [logs, setLogs] = useState<ActivityLogRecord[]>([]);
   const [trafficEvents, setTrafficEvents] = useState<TrafficEventRecord[]>([]);
   const [siteSettings, setSiteSettings] = useState<SiteSettings>(DEFAULT_SITE_SETTINGS);
@@ -453,14 +464,33 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
     const unsubWsTasks = subscribeWorkspaceTasks((items) => {
       setWorkspaceTasks(items);
     });
+    const unsubWsSprints = subscribeWorkspaceSprints((items) => {
+      setWorkspaceSprints(items);
+    });
+    const unsubChangelog = subscribeChangelogEntries((items) => {
+      setChangelogEntries(items);
+    });
 
     return () => {
       unsubBriefs();
       unsubFeedback();
       unsubWsProjects();
       unsubWsTasks();
+      unsubWsSprints();
+      unsubChangelog();
     };
   }, [authReady, isAdmin, showToast]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCmdPaletteOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   useEffect(() => {
     const syncQueue = () => setQueuedCount(getOfflineQueue().length);
@@ -2282,8 +2312,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
             username={siteSettings.githubUsername}
             projects={workspaceProjects}
             tasks={workspaceTasks}
+            sprints={workspaceSprints}
+            changelogEntries={changelogEntries}
             ghSnapshot={ghSnapshot}
             onRefreshGitHub={() => loadGitHub(undefined, true)}
+            onOpenPublicChangelog={() => {
+              if (typeof window !== 'undefined') {
+                window.location.hash = '#changelog';
+              }
+            }}
             onNotify={notify}
             onSendToPortfolio={(wsProj) => {
               const mappedCat: UpsertProjectInput['category'] =
@@ -2313,6 +2350,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
                 stack: wsProj.stack.length ? wsProj.stack : ['TypeScript'],
                 liveUrl: wsProj.liveUrl || '',
                 repoUrl: wsProj.repoUrl || '',
+                platforms:
+                  wsProj.platforms && wsProj.platforms.length > 0
+                    ? wsProj.platforms
+                    : mappedCat === 'Apps' || mappedCat === 'Games'
+                      ? ['android', 'web']
+                      : ['web'],
+                screenshotUrl: wsProj.screenshotUrl || '',
+                releaseTag: wsProj.releaseTag || '',
+                downloadUrl: wsProj.downloadUrl || '',
+                repoSlug: wsProj.repoSlug || '',
                 published: true,
                 featured: false,
               });
@@ -2777,6 +2824,123 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
           </div>
         )}
       </AnimatePresence>
+
+      {/* Streamlined Mobile Bottom Navigation Bar */}
+      <AdminMobileBottomBar
+        activeTab={tab}
+        unreadBriefs={briefs.filter((b) => b.status === 'new').length}
+        onSelectTab={(next) => {
+          playTick();
+          setTab(next);
+        }}
+        onOpenPalette={() => setCmdPaletteOpen(true)}
+      />
+
+      {/* Global Admin & Project OS Command Palette (Cmd/Ctrl+K) */}
+      <CommandPalette
+        open={cmdPaletteOpen}
+        onClose={() => setCmdPaletteOpen(false)}
+        placeholder="Jump to view, project, brief, or action…"
+        theme="dark"
+        items={((): CommandItem[] => {
+          const base: CommandItem[] = [
+            {
+              id: 'nav-overview',
+              label: 'Overview',
+              group: 'Navigate',
+              hint: 'Studio metrics and quick actions',
+              icon: <BarChart3 className="h-4 w-4" />,
+              onSelect: () => setTab('overview'),
+            },
+            {
+              id: 'nav-workspace',
+              label: 'Project OS Workspace',
+              group: 'Navigate',
+              hint: 'Kanban, tasks, sprints, roadmap, changelog',
+              shortcut: 'OS',
+              icon: <FolderKanban className="h-4 w-4" />,
+              onSelect: () => setTab('workspace'),
+            },
+            {
+              id: 'nav-briefs',
+              label: 'Client Briefs',
+              group: 'Navigate',
+              hint: `${briefs.filter((b) => b.status === 'new').length} new inquiries`,
+              icon: <Inbox className="h-4 w-4" />,
+              onSelect: () => setTab('briefs'),
+            },
+            {
+              id: 'nav-portfolio',
+              label: 'Cloud Portfolio Projects',
+              group: 'Navigate',
+              icon: <Layers className="h-4 w-4" />,
+              onSelect: () => setTab('portfolio'),
+            },
+            {
+              id: 'nav-github',
+              label: 'GitHub & Private Proxy Sync',
+              group: 'Navigate',
+              icon: <Github className="h-4 w-4" />,
+              onSelect: () => setTab('github'),
+            },
+            {
+              id: 'nav-feedback',
+              label: 'User Feedback Inbox',
+              group: 'Navigate',
+              icon: <MessageSquare className="h-4 w-4" />,
+              onSelect: () => setTab('feedback'),
+            },
+            {
+              id: 'nav-cv',
+              label: 'CV & Resume Studio',
+              group: 'Navigate',
+              icon: <FileText className="h-4 w-4" />,
+              onSelect: () => setTab('cv'),
+            },
+            {
+              id: 'nav-seo',
+              label: 'SEO & Site Settings',
+              group: 'Navigate',
+              icon: <Settings2 className="h-4 w-4" />,
+              onSelect: () => setTab('seo'),
+            },
+            {
+              id: 'act-refresh-gh',
+              label: 'Sync GitHub Repos & Releases',
+              group: 'Actions',
+              icon: <RefreshCw className="h-4 w-4" />,
+              onSelect: () => void loadGitHub(undefined, true),
+            },
+            {
+              id: 'act-public-changelog',
+              label: 'Open Public Changelog Page',
+              group: 'Actions',
+              icon: <Rocket className="h-4 w-4" />,
+              onSelect: () => {
+                if (typeof window !== 'undefined') window.location.hash = '#changelog';
+              },
+            },
+            {
+              id: 'act-exit-admin',
+              label: 'Return to Public Portfolio',
+              group: 'Actions',
+              icon: <ArrowLeft className="h-4 w-4" />,
+              onSelect: onExit,
+            },
+          ];
+
+          const wsItems: CommandItem[] = workspaceProjects.slice(0, 12).map((p) => ({
+            id: `ws-${p.id}`,
+            label: p.title,
+            group: 'Workspace Projects',
+            hint: `${p.stage} • ${p.releaseTag || p.category}`,
+            icon: <FolderKanban className="h-4 w-4" />,
+            onSelect: () => setTab('workspace'),
+          }));
+
+          return [...base, ...wsItems];
+        })()}
+      />
     </div>
   );
 };

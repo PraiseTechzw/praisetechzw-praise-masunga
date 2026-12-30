@@ -26,6 +26,7 @@ interface FooterProps {
   onOpenCV?: () => void;
   onStartProject?: () => void;
   onOpenAdmin?: () => void;
+  onOpenChangelog?: () => void;
   onOpenLegal?: (slug: LegalPageSlug) => void;
   onOpenConsent?: () => void;
   onOpenFeedback?: () => void;
@@ -36,6 +37,7 @@ export const Footer: React.FC<FooterProps> = ({
   onOpenCV,
   onStartProject,
   onOpenAdmin,
+  onOpenChangelog,
   onOpenLegal,
   onOpenConsent,
   onOpenFeedback,
@@ -264,6 +266,22 @@ export const Footer: React.FC<FooterProps> = ({
                 <span>Download CV</span>
                 <span
                   className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] origin-left scale-x-0 rounded-full bg-[#EA580C] transition-transform duration-250 ease-out group-hover:scale-x-100"
+                  aria-hidden="true"
+                />
+              </button>
+            )}
+            {onOpenChangelog && (
+              <button
+                type="button"
+                onClick={() => {
+                  playTick();
+                  onOpenChangelog();
+                }}
+                className="group relative py-1 text-[var(--band-ink-muted)] transition-colors hover:text-[#34D399]"
+              >
+                <span>Changelog</span>
+                <span
+                  className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] origin-left scale-x-0 rounded-full bg-[#34D399] transition-transform duration-250 ease-out group-hover:scale-x-100"
                   aria-hidden="true"
                 />
               </button>

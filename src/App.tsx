@@ -9,12 +9,19 @@ import { PortfolioModals } from './components/PortfolioModals';
 import { StartProjectModal } from './components/StartProjectModal';
 import { AdminDashboard } from './components/AdminDashboard';
 import { LegalCenter } from './components/LegalCenter';
+import { ChangelogPage } from './components/ChangelogPage';
+import { CommandPalette, type CommandItem } from './components/CommandPalette';
 import { ConsentManager } from './components/ConsentManager';
 import { ToastProvider, useToast } from './components/FeedbackToast';
 import { OfflineBanner } from './components/OfflineBanner';
 import { UserFeedbackModal } from './components/UserFeedbackModal';
 import { FirebaseProvider } from './contexts/FirebaseContext';
-import { ProjectItem, ResearchNote } from './data/portfolio';
+import { PROJECTS, ProjectItem, ResearchNote } from './data/portfolio';
+import {
+  ChangelogEntry,
+  DEFAULT_CHANGELOG_ENTRIES,
+  fetchPublishedChangelogPublic,
+} from './lib/projectOsExtras';
 import { CvConfig, DEFAULT_CV_CONFIG } from './data/cv';
 import { LegalPageSlug, getLegalDocument, parseLegalHash } from './data/legal';
 import {
@@ -60,6 +67,45 @@ function managedToProjectItem(record: ManagedProjectRecord): ProjectItem {
       domain = undefined;
     }
   }
+  const safeDownload =
+    record.downloadUrl &&
+    (record.downloadUrl.startsWith('http') ||
+      (record.downloadUrl.startsWith('/') && !record.downloadUrl.startsWith('//')))
+      ? record.downloadUrl
+      : undefined;
+  const safeScreenshot =
+    record.screenshotUrl &&
+    (record.screenshotUrl.startsWith('http') ||
+      (record.screenshotUrl.startsWith('/') && !record.screenshotUrl.startsWith('//')))
+      ? record.screenshotUrl
+      : undefined;
+  const platforms: ProjectItem['platforms'] =
+    record.platforms && record.platforms.length > 0
+      ? record.platforms
+      : record.category === 'Apps' || record.category === 'Games'
+        ? ['android', 'web']
+        : ['web'];
+  const fileNameFromUrl = safeDownload
+    ? safeDownload.split('/').pop()?.split('?')[0] || `${record.name} Build`
+    : '';
+  const latestRelease: ProjectItem['latestRelease'] =
+    safeDownload || record.releaseTag
+      ? {
+          tag_name: record.releaseTag || 'Latest',
+          name: `${record.name} ${record.releaseTag || 'Release'}`,
+          html_url: safeDownload || safeRepo || safeLive || '',
+          source: 'release',
+          assets: safeDownload
+            ? [
+                {
+                  name: fileNameFromUrl,
+                  size: 0,
+                  browser_download_url: safeDownload,
+                },
+              ]
+            : [],
+        }
+      : undefined;
   return {
     id: `cloud-${record.id}`,
     name: record.name,
@@ -69,7 +115,8 @@ function managedToProjectItem(record: ManagedProjectRecord): ProjectItem {
       record.group === 'product' ? 'Cloud-published product' : 'Client & web platform',
     category: record.category,
     status: record.status,
-    platforms: record.category === 'Apps' || record.category === 'Games' ? ['android', 'web'] : ['web'],
+    version: record.releaseTag || undefined,
+    platforms,
     year: record.year,
     domain,
     accentHex: accentMap[record.category],
@@ -88,6 +135,9 @@ function managedToProjectItem(record: ManagedProjectRecord): ProjectItem {
     liveLabel: domain ? `Visit ${domain}` : 'Open live site',
     repoUrl: safeRepo,
     repoLabel: safeRepo ? `GitHub – ${record.name}` : undefined,
+    githubRepo: record.repoSlug || undefined,
+    latestRelease,
+    coverImage: safeScreenshot,
     mockupTheme: 'web',
   };
 }
@@ -122,6 +172,14 @@ function AppShell() {
     if (typeof window === 'undefined') return false;
     return window.location.hash === '#admin';
   });
+  const [changelogOpen, setChangelogOpen] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return window.location.hash === '#changelog';
+  });
+  const [changelogEntries, setChangelogEntries] = useState<ChangelogEntry[]>(
+    DEFAULT_CHANGELOG_ENTRIES
+  );
+  const [cmdPaletteOpen, setCmdPaletteOpen] = useState(false);
   const [legalSlug, setLegalSlug] = useState<LegalPageSlug | null>(() => {
     if (typeof window === 'undefined') return null;
     return parseLegalHash(window.location.hash);
@@ -175,9 +233,28 @@ function AppShell() {
 
   const openAdmin = () => {
     setLegalSlug(null);
+    setChangelogOpen(false);
     setAdminOpen(true);
     if (typeof window !== 'undefined' && window.location.hash !== '#admin') {
       window.history.pushState(null, '', '#admin');
+    }
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  };
+
+  const openChangelog = () => {
+    setLegalSlug(null);
+    setAdminOpen(false);
+    setChangelogOpen(true);
+    if (typeof window !== 'undefined' && window.location.hash !== '#changelog') {
+      window.history.pushState(null, '', '#changelog');
+    }
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  };
+
+  const closeChangelog = () => {
+    setChangelogOpen(false);
+    if (typeof window !== 'undefined' && window.location.hash === '#changelog') {
+      window.history.pushState(null, '', window.location.pathname + window.location.search);
     }
     window.scrollTo({ top: 0, behavior: 'auto' });
   };
@@ -191,6 +268,7 @@ function AppShell() {
 
   const openLegal = (slug: LegalPageSlug) => {
     setAdminOpen(false);
+    setChangelogOpen(false);
     setLegalSlug(slug);
     const nextHash = `#legal/${slug}`;
     if (typeof window !== 'undefined' && window.location.hash !== nextHash) {
@@ -279,14 +357,16 @@ function AppShell() {
   useEffect(() => {
     let active = true;
     (async () => {
-      const [settings, published, cv] = await Promise.all([
+      const [settings, published, cv, changelog] = await Promise.all([
         fetchSiteSettings(),
         fetchPublishedProjectsPublic(),
         fetchCvConfig(),
+        fetchPublishedChangelogPublic(),
       ]);
       if (!active) return;
       setSiteSettings(settings);
       setCvConfig(cv);
+      setChangelogEntries(changelog);
       setAnalyticsEnabled(settings.analyticsEnabled);
       setAnalyticsConsent(hasAnalyticsConsent());
       if (settings.seoTitle && !parseLegalHash(window.location.hash)) {
@@ -307,7 +387,15 @@ function AppShell() {
   useEffect(() => {
     const syncHash = () => {
       setAdminOpen(window.location.hash === '#admin');
+      setChangelogOpen(window.location.hash === '#changelog');
       setLegalSlug(parseLegalHash(window.location.hash));
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (adminOpen) return;
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCmdPaletteOpen((prev) => !prev);
+      }
     };
     const onConsentEvent = (e: Event) => {
       const detail = (e as CustomEvent<ConsentPreferences | null>).detail;
@@ -315,13 +403,15 @@ function AppShell() {
     };
     window.addEventListener('hashchange', syncHash);
     window.addEventListener('popstate', syncHash);
+    window.addEventListener('keydown', onKey);
     window.addEventListener(CONSENT_EVENT_NAME, onConsentEvent);
     return () => {
       window.removeEventListener('hashchange', syncHash);
       window.removeEventListener('popstate', syncHash);
+      window.removeEventListener('keydown', onKey);
       window.removeEventListener(CONSENT_EVENT_NAME, onConsentEvent);
     };
-  }, []);
+  }, [adminOpen]);
 
   useEffect(() => {
     if (legalSlug) {
@@ -349,6 +439,12 @@ function AppShell() {
               );
               fetchCvConfig().then((cv) => setCvConfig(cv));
             }}
+          />
+        ) : changelogOpen ? (
+          <ChangelogPage
+            entries={changelogEntries}
+            onExit={closeChangelog}
+            onStartProject={() => openStartProject('Changelog')}
           />
         ) : legalSlug ? (
           <LegalCenter
@@ -386,6 +482,7 @@ function AppShell() {
           onOpenCV={handleOpenCV}
           onStartProject={() => openStartProject()}
           onOpenAdmin={openAdmin}
+          onOpenChangelog={openChangelog}
           onOpenLegal={openLegal}
           onOpenConsent={() => setConsentModalOpen(true)}
           onOpenFeedback={() => setFeedbackOpen(true)}
@@ -454,6 +551,80 @@ function AppShell() {
         />
 
         <OfflineBanner syncingCount={syncingCount} />
+
+        {!adminOpen && (
+          <CommandPalette
+            open={cmdPaletteOpen}
+            onClose={() => setCmdPaletteOpen(false)}
+            theme={theme}
+            placeholder="Search projects, jump to changelog, open CV…"
+            items={((): CommandItem[] => {
+              const allProjects = [...cloudProjects, ...PROJECTS];
+              return [
+                {
+                  id: 'go-projects',
+                  label: 'Browse Projects',
+                  group: 'Navigate',
+                  onSelect: () => {
+                    closeChangelog();
+                    closeLegal();
+                    window.location.hash = '#projects';
+                  },
+                },
+                {
+                  id: 'go-changelog',
+                  label: 'Changelog & Build-in-Public Status',
+                  group: 'Navigate',
+                  hint: 'See recent releases and ship log',
+                  onSelect: openChangelog,
+                },
+                {
+                  id: 'go-cv',
+                  label: 'Open Resume / CV',
+                  group: 'Actions',
+                  onSelect: handleOpenCV,
+                },
+                {
+                  id: 'go-start-project',
+                  label: 'Start a Project Brief',
+                  group: 'Actions',
+                  onSelect: () => openStartProject(),
+                },
+                {
+                  id: 'go-theme',
+                  label: `Switch to ${theme === 'light' ? 'Dark' : 'Light'} Mode`,
+                  group: 'Preferences',
+                  onSelect: () => setTheme((prev) => (prev === 'light' ? 'dark' : 'light')),
+                },
+                {
+                  id: 'go-sound',
+                  label: soundOn ? 'Mute UI Sounds' : 'Enable UI Sounds',
+                  group: 'Preferences',
+                  onSelect: () => setSoundOn((prev) => !prev),
+                },
+                {
+                  id: 'go-admin',
+                  label: 'Open Project OS / Admin Dashboard',
+                  group: 'Studio',
+                  shortcut: '⌘',
+                  onSelect: openAdmin,
+                },
+                ...allProjects.slice(0, 14).map((p) => ({
+                  id: `proj-${p.id}`,
+                  label: p.name,
+                  group: 'Projects',
+                  hint: p.subtitle,
+                  keywords: p.stack.join(' '),
+                  onSelect: () => {
+                    closeChangelog();
+                    closeLegal();
+                    handleSelectProject(p);
+                  },
+                })),
+              ];
+            })()}
+          />
+        )}
 
         {!adminOpen && (
           <ConsentManager

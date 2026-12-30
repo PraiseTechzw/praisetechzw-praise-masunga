@@ -10,6 +10,7 @@ import {
   auth,
   db,
   googleProvider,
+  isFirebaseConfigured,
   BOOTSTRAPPED_ADMIN_EMAIL,
   FIREBASE_CONFIG_META,
   testConnection,
@@ -40,6 +41,10 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [dbConnected, setDbConnected] = useState(true);
 
   useEffect(() => {
+    if (!isFirebaseConfigured) {
+      setDbConnected(false);
+      return;
+    }
     let active = true;
     testConnection().then((ok) => {
       if (active) setDbConnected(ok);
@@ -50,6 +55,13 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   }, []);
 
   useEffect(() => {
+    if (!isFirebaseConfigured) {
+      setUser(null);
+      setIsAdmin(false);
+      setAdminChecking(false);
+      setAuthReady(true);
+      return;
+    }
     const unsubscribe = onAuthStateChanged(auth, async (nextUser) => {
       setUser(nextUser);
       setAuthError(null);
@@ -91,6 +103,13 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const signInWithGoogle = useCallback(async () => {
     setAuthError(null);
     setAuthErrorCode(null);
+    if (!isFirebaseConfigured) {
+      setAuthErrorCode('auth/not-configured');
+      setAuthError(
+        'Firebase is not configured in this environment. Set VITE_FIREBASE_* variables in .env or add firebase-applet-config.json to enable admin sign-in.'
+      );
+      return;
+    }
     try {
       await signInWithPopup(auth, googleProvider);
     } catch (error) {
@@ -118,6 +137,7 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const signOutUser = useCallback(async () => {
     setAuthError(null);
     setAuthErrorCode(null);
+    if (!isFirebaseConfigured) return;
     try {
       await signOut(auth);
     } catch (error) {

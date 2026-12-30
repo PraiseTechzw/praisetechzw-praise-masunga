@@ -53,6 +53,11 @@ service cloud.firestore {
         && (listVal.size() == 0 || listVal[0] is string);
     }
 
+    function isValidSafeUrl(val, maxLen) {
+      return isValidString(val, 0, maxLen)
+        && (val == '' || val.matches('^(/[^/]|https?://).*'));
+    }
+
     // ───────────────────────────────────────────────────────────────
     // Entity Validation Blueprints (Anti-Update-Gap)
     // ───────────────────────────────────────────────────────────────
@@ -152,6 +157,11 @@ service cloud.firestore {
           'stack',
           'liveUrl',
           'repoUrl',
+          'platforms',
+          'screenshotUrl',
+          'releaseTag',
+          'downloadUrl',
+          'repoSlug',
           'published',
           'featured',
           'ownerId',
@@ -168,6 +178,11 @@ service cloud.firestore {
         && isValidStringList(data.stack, 10)
         && isValidString(data.liveUrl, 0, 240)
         && (!('repoUrl' in data) || isValidString(data.repoUrl, 0, 240))
+        && (!('platforms' in data) || isValidStringList(data.platforms, 7))
+        && (!('screenshotUrl' in data) || isValidSafeUrl(data.screenshotUrl, 500))
+        && (!('releaseTag' in data) || isValidString(data.releaseTag, 0, 60))
+        && (!('downloadUrl' in data) || isValidSafeUrl(data.downloadUrl, 500))
+        && (!('repoSlug' in data) || isValidString(data.repoSlug, 0, 120))
         && data.published is bool
         && data.featured is bool
         && isValidString(data.ownerId, 1, 128)
@@ -190,6 +205,8 @@ service cloud.firestore {
           || data.kind == 'seo'
           || data.kind == 'cv'
           || data.kind == 'feedback'
+          || data.kind == 'sprint'
+          || data.kind == 'changelog'
         )
         && isValidString(data.actorEmail, 0, 160)
         && data.createdAt is timestamp;
@@ -283,6 +300,10 @@ service cloud.firestore {
           'targetDate',
           'progress',
           'stack',
+          'platforms',
+          'screenshotUrl',
+          'downloadUrl',
+          'milestone',
           'hasDeploy',
           'hasRelease',
           'hasTag',
@@ -334,6 +355,10 @@ service cloud.firestore {
         && data.targetDate.matches('^(|[0-9]{4}-[0-9]{2}-[0-9]{2})$')
         && data.progress is number && data.progress >= 0 && data.progress <= 100
         && isValidStringList(data.stack, 10)
+        && (!('platforms' in data) || isValidStringList(data.platforms, 7))
+        && (!('screenshotUrl' in data) || isValidSafeUrl(data.screenshotUrl, 500))
+        && (!('downloadUrl' in data) || isValidSafeUrl(data.downloadUrl, 500))
+        && (!('milestone' in data) || isValidString(data.milestone, 0, 80))
         && data.hasDeploy is bool
         && data.hasRelease is bool
         && data.hasTag is bool
@@ -370,6 +395,9 @@ service cloud.firestore {
           'kind',
           'dueDate',
           'githubRef',
+          'sprintId',
+          'milestone',
+          'subtasks',
           'ownerId',
           'createdAt',
           'updatedAt'
@@ -402,6 +430,95 @@ service cloud.firestore {
         && isValidString(data.dueDate, 0, 10)
         && data.dueDate.matches('^(|[0-9]{4}-[0-9]{2}-[0-9]{2})$')
         && isValidString(data.githubRef, 0, 200)
+        && (!('sprintId' in data) || isValidString(data.sprintId, 0, 80))
+        && (!('milestone' in data) || isValidString(data.milestone, 0, 80))
+        && (!('subtasks' in data) || (data.subtasks is list && data.subtasks.size() <= 20))
+        && isValidString(data.ownerId, 1, 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkspaceSprint(data) {
+      return data.keys().hasAll([
+          'name',
+          'goal',
+          'status',
+          'startDate',
+          'endDate',
+          'milestoneTag',
+          'projectIds',
+          'ownerId',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'name',
+          'goal',
+          'status',
+          'startDate',
+          'endDate',
+          'milestoneTag',
+          'projectIds',
+          'ownerId',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidString(data.name, 1, 100)
+        && isValidString(data.goal, 0, 400)
+        && (data.status == 'planned' || data.status == 'active' || data.status == 'completed')
+        && isValidString(data.startDate, 0, 10)
+        && data.startDate.matches('^(|[0-9]{4}-[0-9]{2}-[0-9]{2})$')
+        && isValidString(data.endDate, 0, 10)
+        && data.endDate.matches('^(|[0-9]{4}-[0-9]{2}-[0-9]{2})$')
+        && isValidString(data.milestoneTag, 0, 60)
+        && isValidStringList(data.projectIds, 20)
+        && isValidString(data.ownerId, 1, 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChangelogEntry(data) {
+      return data.keys().hasAll([
+          'title',
+          'version',
+          'category',
+          'summary',
+          'projectName',
+          'dateKey',
+          'published',
+          'pinned',
+          'ownerId',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'title',
+          'version',
+          'category',
+          'summary',
+          'highlights',
+          'projectName',
+          'projectUrl',
+          'releaseUrl',
+          'dateKey',
+          'published',
+          'pinned',
+          'ownerId',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidString(data.title, 1, 120)
+        && isValidString(data.version, 0, 40)
+        && (data.category == 'release' || data.category == 'feature' || data.category == 'improvement' || data.category == 'fix' || data.category == 'milestone')
+        && isValidString(data.summary, 1, 1200)
+        && (!('highlights' in data) || isValidStringList(data.highlights, 12))
+        && isValidString(data.projectName, 0, 80)
+        && (!('projectUrl' in data) || isValidSafeUrl(data.projectUrl, 300))
+        && (!('releaseUrl' in data) || isValidSafeUrl(data.releaseUrl, 300))
+        && isValidString(data.dateKey, 10, 10)
+        && data.dateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.published is bool
+        && data.pinned is bool
         && isValidString(data.ownerId, 1, 128)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -645,6 +762,11 @@ service cloud.firestore {
           'stack',
           'liveUrl',
           'repoUrl',
+          'platforms',
+          'screenshotUrl',
+          'releaseTag',
+          'downloadUrl',
+          'repoSlug',
           'published',
           'featured',
           'updatedAt'
@@ -751,6 +873,10 @@ service cloud.firestore {
           'targetDate',
           'progress',
           'stack',
+          'platforms',
+          'screenshotUrl',
+          'downloadUrl',
+          'milestone',
           'hasDeploy',
           'hasRelease',
           'hasTag',
@@ -789,9 +915,74 @@ service cloud.firestore {
           'kind',
           'dueDate',
           'githubRef',
+          'sprintId',
+          'milestone',
+          'subtasks',
           'updatedAt'
         ]);
       allow delete: if isValidId(taskId) && isAdmin();
+    }
+
+    // Admin-only Project OS sprints and release milestone cycles
+    match /workspaceSprints/{sprintId} {
+      allow get: if isValidId(sprintId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(sprintId)
+        && isAdmin()
+        && isValidWorkspaceSprint(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(sprintId)
+        && isValidWorkspaceSprint(incoming())
+        && isAdmin()
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name',
+          'goal',
+          'status',
+          'startDate',
+          'endDate',
+          'milestoneTag',
+          'projectIds',
+          'updatedAt'
+        ]);
+      allow delete: if isValidId(sprintId) && isAdmin();
+    }
+
+    // Build-in-public changelog entries — public reads published only; admin manages all
+    match /changelogEntries/{entryId} {
+      allow get: if isValidId(entryId) && (existing().published == true || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(entryId)
+        && isAdmin()
+        && isValidChangelogEntry(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(entryId)
+        && isValidChangelogEntry(incoming())
+        && isAdmin()
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title',
+          'version',
+          'category',
+          'summary',
+          'highlights',
+          'projectName',
+          'projectUrl',
+          'releaseUrl',
+          'dateKey',
+          'published',
+          'pinned',
+          'updatedAt'
+        ]);
+      allow delete: if isValidId(entryId) && isAdmin();
     }
   }
 }

@@ -34,6 +34,27 @@ export interface GitHubRepo {
   pushed_at: string;
 }
 
+export interface GitHubProxyStatus {
+  configured: boolean;
+  mode: 'authenticated' | 'public';
+  rateLimit: { remaining: number; limit: number; resetAtMs: number } | null;
+}
+
+export async function fetchGitHubProxyStatus(): Promise<GitHubProxyStatus | null> {
+  if (typeof window === 'undefined' || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+    return null;
+  }
+  try {
+    const res = await fetch('/api/github/status', { headers: { Accept: 'application/json' } });
+    if (!res.ok) return null;
+    const data = (await res.json()) as GitHubProxyStatus;
+    if (typeof data?.configured === 'boolean') return data;
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 export interface GitHubSnapshot {
   profile: GitHubProfile;
   repos: GitHubRepo[];
@@ -42,6 +63,9 @@ export interface GitHubSnapshot {
   languages: Array<{ name: string; count: number; pct: number }>;
   fetchedAtMs: number;
   fromCache?: boolean;
+  includesPrivate?: boolean;
+  proxyMode?: 'authenticated' | 'token_public' | 'public';
+  rateLimit?: { remaining: number; limit: number; resetAtMs: number } | null;
 }
 
 const GITHUB_CACHE_PREFIX = 'praisetechzw-gh-cache:';
@@ -77,6 +101,29 @@ export async function fetchGitHubSnapshot(
 
   if (typeof navigator !== 'undefined' && !navigator.onLine && staleSnapshot) {
     return staleSnapshot;
+  }
+
+  // Prefer server-side proxy (supports private repos when GITHUB_TOKEN is set and shields rate limits)
+  if (typeof window !== 'undefined') {
+    try {
+      const proxyRes = await fetch(
+        `/api/github/snapshot?username=${encodeURIComponent(username)}${forceRefresh ? '&force=1' : ''}`,
+        { headers: { Accept: 'application/json' } }
+      );
+      if (proxyRes.ok) {
+        const snapshot = (await proxyRes.json()) as GitHubSnapshot;
+        if (snapshot?.profile && Array.isArray(snapshot?.repos)) {
+          try {
+            window.localStorage.setItem(cacheKey, JSON.stringify(snapshot));
+          } catch {
+            // Ignore storage quota errors
+          }
+          return snapshot;
+        }
+      }
+    } catch {
+      // Fall through to direct public GitHub API when server proxy is unavailable
+    }
   }
 
   const headers: HeadersInit = {
@@ -334,6 +381,43 @@ export async function fetchLatestGitHubRelease(
   if (existing) return existing;
 
   const request = (async (): Promise<GitHubReleaseInfo | null> => {
+    // Prefer server-side proxy first (supports private repos + avoids client rate limits)
+    const [ownerPart, repoPart] = cleaned.split('/');
+    if (typeof window !== 'undefined' && ownerPart && repoPart) {
+      try {
+        const proxyRes = await fetch(
+          `/api/github/releases?owner=${encodeURIComponent(ownerPart)}&repo=${encodeURIComponent(repoPart)}${forceRefresh ? '&force=1' : ''}`,
+          { headers: { Accept: 'application/json' } }
+        );
+        if (proxyRes.ok) {
+          const payload = (await proxyRes.json()) as { release?: GitHubReleaseInfo | null };
+          if (payload?.release?.tag_name) {
+            const normalized: GitHubReleaseInfo = {
+              ...payload.release,
+              fetchedAtMs: Date.now(),
+            };
+            writeReleaseCache(cacheKey, normalized);
+            if (
+              !stale ||
+              stale.tag_name !== normalized.tag_name ||
+              stale.assets.length !== normalized.assets.length
+            ) {
+              emitReleaseUpdated(cleaned, normalized);
+            }
+            inFlightReleases.delete(inflightKey);
+            return normalized;
+          }
+          if (payload && 'release' in payload && payload.release === null) {
+            writeReleaseCache(cacheKey, { none: true, fetchedAtMs: Date.now() });
+            inFlightReleases.delete(inflightKey);
+            return null;
+          }
+        }
+      } catch {
+        // Fall through to direct GitHub API
+      }
+    }
+
     const headers: Record<string, string> = { Accept: 'application/vnd.github+json' };
     // Use conditional ETag request for formal releases so 304 responses don't consume rate limits
     const conditionalHeaders: Record<string, string> =

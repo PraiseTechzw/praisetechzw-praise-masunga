@@ -1,5 +1,5 @@
-import { initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider } from 'firebase/auth';
+import { initializeApp, type FirebaseApp } from 'firebase/app';
+import { getAuth, GoogleAuthProvider, type Auth } from 'firebase/auth';
 import {
   getFirestore,
   initializeFirestore,
@@ -9,7 +9,7 @@ import {
   getDocFromServer,
   type Firestore,
 } from 'firebase/firestore';
-import { getStorage } from 'firebase/storage';
+import { getStorage, type FirebaseStorage } from 'firebase/storage';
 interface FirebaseAppletConfig {
   projectId?: string;
   appId?: string;
@@ -40,12 +40,14 @@ const firebaseConfig = {
     import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || fileConfig.messagingSenderId || '',
 };
 
-const app = initializeApp(firebaseConfig);
+export const isFirebaseConfigured = Boolean(
+  firebaseConfig.apiKey && firebaseConfig.projectId && firebaseConfig.appId
+);
 
-function createFirestoreInstance(): Firestore {
+function createFirestoreInstance(firebaseApp: FirebaseApp): Firestore {
   try {
     return initializeFirestore(
-      app,
+      firebaseApp,
       {
         localCache: persistentLocalCache({
           tabManager: persistentMultipleTabManager(),
@@ -55,13 +57,25 @@ function createFirestoreInstance(): Firestore {
     );
   } catch {
     // Fallback when persistent IndexedDB cache is unavailable (e.g., restricted private mode)
-    return getFirestore(app, firebaseConfig.firestoreDatabaseId);
+    return getFirestore(firebaseApp, firebaseConfig.firestoreDatabaseId);
   }
 }
 
-export const db = createFirestoreInstance();
-export const auth = getAuth(app);
-export const storage = getStorage(app);
+const app: FirebaseApp | null = isFirebaseConfigured ? initializeApp(firebaseConfig) : null;
+
+if (!isFirebaseConfigured && typeof console !== 'undefined') {
+  console.warn(
+    'Firebase credentials not configured — running in local/offline mode. Add VITE_FIREBASE_* variables to .env or firebase-applet-config.json to enable cloud sync and admin auth.'
+  );
+}
+
+export const db: Firestore = app
+  ? createFirestoreInstance(app)
+  : (null as unknown as Firestore);
+export const auth: Auth = app ? getAuth(app) : (null as unknown as Auth);
+export const storage: FirebaseStorage = app
+  ? getStorage(app)
+  : (null as unknown as FirebaseStorage);
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
@@ -107,13 +121,13 @@ export function handleFirestoreError(
   const errInfo: FirestoreErrorInfo = {
     error: error instanceof Error ? error.message : String(error),
     authInfo: {
-      userId: auth.currentUser?.uid,
-      email: auth.currentUser?.email,
-      emailVerified: auth.currentUser?.emailVerified,
-      isAnonymous: auth.currentUser?.isAnonymous,
-      tenantId: auth.currentUser?.tenantId,
+      userId: auth?.currentUser?.uid,
+      email: auth?.currentUser?.email,
+      emailVerified: auth?.currentUser?.emailVerified,
+      isAnonymous: auth?.currentUser?.isAnonymous,
+      tenantId: auth?.currentUser?.tenantId,
       providerInfo:
-        auth.currentUser?.providerData?.map((provider) => ({
+        auth?.currentUser?.providerData?.map((provider) => ({
           providerId: provider.providerId,
           email: provider.email,
         })) || [],
@@ -126,6 +140,7 @@ export function handleFirestoreError(
 }
 
 export async function testConnection(): Promise<boolean> {
+  if (!isFirebaseConfigured) return false;
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
     return true;

@@ -1,5 +1,5 @@
 import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
-import { db } from './firebase';
+import { db, isFirebaseConfigured } from './firebase';
 import { hasAnalyticsConsent } from './consent';
 
 export type TrafficEventType =
@@ -557,7 +557,7 @@ export async function trackEvent(
   type: TrafficEventType,
   target = ''
 ): Promise<void> {
-  if (!canTrackAnalytics()) return;
+  if (!isFirebaseConfigured || !canTrackAnalytics()) return;
   if (window.location.hash === '#admin' && type === 'page_view') return;
 
   const eventId = makeEventId(type);

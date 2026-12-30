@@ -20,7 +20,14 @@ import {
   getDownloadURL,
   deleteObject,
 } from 'firebase/storage';
-import { db, auth, storage, handleFirestoreError, OperationType } from './firebase';
+import {
+  db,
+  auth,
+  storage,
+  isFirebaseConfigured,
+  handleFirestoreError,
+  OperationType,
+} from './firebase';
 import { CvConfig, DEFAULT_CV_CONFIG, normalizeCvPdfUrl } from '../data/cv';
 import {
   getOfflineQueue,
@@ -54,6 +61,48 @@ export interface CloudProjectBrief {
   updatedAtMs: number;
 }
 
+export type ManagedPlatformId =
+  | 'android'
+  | 'linux'
+  | 'windows'
+  | 'wearos'
+  | 'playstore'
+  | 'desktop'
+  | 'web';
+
+const VALID_PLATFORMS: ReadonlySet<ManagedPlatformId> = new Set([
+  'android',
+  'linux',
+  'windows',
+  'wearos',
+  'playstore',
+  'desktop',
+  'web',
+]);
+
+export function sanitizePlatformList(raw: unknown): ManagedPlatformId[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<ManagedPlatformId>();
+  const out: ManagedPlatformId[] = [];
+  for (const item of raw) {
+    const id = String(item ?? '').toLowerCase() as ManagedPlatformId;
+    if (VALID_PLATFORMS.has(id) && !seen.has(id)) {
+      seen.add(id);
+      out.push(id);
+    }
+    if (out.length >= 7) break;
+  }
+  return out;
+}
+
+export function sanitizeSafeHttpOrPath(raw: unknown, maxLen = 500): string {
+  const val = String(raw ?? '').trim().slice(0, maxLen);
+  if (!val) return '';
+  if (val.startsWith('/') && !val.startsWith('//')) return val;
+  if (/^https?:\/\//i.test(val)) return val;
+  return '';
+}
+
 export interface ManagedProjectRecord {
   id: string;
   name: string;
@@ -66,6 +115,11 @@ export interface ManagedProjectRecord {
   stack: string[];
   liveUrl: string;
   repoUrl: string;
+  platforms?: ManagedPlatformId[];
+  screenshotUrl?: string;
+  releaseTag?: string;
+  downloadUrl?: string;
+  repoSlug?: string;
   published: boolean;
   featured: boolean;
   ownerId: string;
@@ -86,7 +140,9 @@ export interface ActivityLogRecord {
     | 'settings'
     | 'seo'
     | 'cv'
-    | 'feedback';
+    | 'feedback'
+    | 'sprint'
+    | 'changelog';
   actorEmail: string;
   createdAtMs: number;
 }
@@ -188,6 +244,9 @@ export interface SubmitBriefInput {
 }
 
 export async function submitProjectBriefToFirestore(input: SubmitBriefInput): Promise<string> {
+  if (!isFirebaseConfigured) {
+    throw new Error('Firebase is not configured.');
+  }
   const docId = sanitizeId(`${input.briefCode}-${Date.now().toString(36)}`);
   const safeCode = input.briefCode.toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 32) || 'PTZ-2026-0001';
   const safeFeatures = input.features
@@ -228,7 +287,7 @@ export async function logAdminActivity(
   target: string,
   kind: ActivityLogRecord['kind']
 ): Promise<void> {
-  if (!auth.currentUser) return;
+  if (!isFirebaseConfigured || !auth?.currentUser) return;
   const logId = sanitizeId(`log-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`);
   try {
     await setDoc(doc(db, 'activityLogs', logId), {
@@ -290,6 +349,11 @@ export function subscribeBriefs(
   onData: (items: CloudProjectBrief[], fromCache: boolean) => void,
   onError?: (err: unknown) => void
 ): () => void {
+  if (!isFirebaseConfigured) {
+    const cached = readCache<CloudProjectBrief[]>('admin:briefs');
+    onData(cached?.data ?? [], true);
+    return () => {};
+  }
   const path = 'projectBriefs';
   const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(60));
   return onSnapshot(
@@ -355,6 +419,11 @@ export async function fetchManagedProjects(): Promise<ManagedProjectRecord[]> {
         stack: Array.isArray(data.stack) ? data.stack.map(String) : [],
         liveUrl: String(data.liveUrl ?? ''),
         repoUrl: String(data.repoUrl ?? ''),
+        platforms: sanitizePlatformList(data.platforms),
+        screenshotUrl: sanitizeSafeHttpOrPath(data.screenshotUrl),
+        releaseTag: String(data.releaseTag ?? ''),
+        downloadUrl: sanitizeSafeHttpOrPath(data.downloadUrl),
+        repoSlug: String(data.repoSlug ?? ''),
         published: Boolean(data.published),
         featured: Boolean(data.featured),
         ownerId: String(data.ownerId ?? ''),
@@ -372,6 +441,10 @@ export async function fetchManagedProjects(): Promise<ManagedProjectRecord[]> {
 }
 
 export async function fetchPublishedProjectsPublic(): Promise<ManagedProjectRecord[]> {
+  if (!isFirebaseConfigured) {
+    const cached = readCache<ManagedProjectRecord[]>('public:projects');
+    return cached?.data ?? [];
+  }
   try {
     const q = query(
       collection(db, 'managedProjects'),
@@ -394,6 +467,11 @@ export async function fetchPublishedProjectsPublic(): Promise<ManagedProjectReco
           stack: Array.isArray(data.stack) ? data.stack.map(String) : [],
           liveUrl: String(data.liveUrl ?? ''),
           repoUrl: String(data.repoUrl ?? ''),
+          platforms: sanitizePlatformList(data.platforms),
+          screenshotUrl: sanitizeSafeHttpOrPath(data.screenshotUrl),
+          releaseTag: String(data.releaseTag ?? ''),
+          downloadUrl: sanitizeSafeHttpOrPath(data.downloadUrl),
+          repoSlug: String(data.repoSlug ?? ''),
           published: true,
           featured: Boolean(data.featured),
           ownerId: String(data.ownerId ?? ''),
@@ -421,6 +499,11 @@ export interface UpsertProjectInput {
   stack: string[];
   liveUrl: string;
   repoUrl?: string;
+  platforms?: ManagedPlatformId[];
+  screenshotUrl?: string;
+  releaseTag?: string;
+  downloadUrl?: string;
+  repoSlug?: string;
   published: boolean;
   featured: boolean;
 }
@@ -429,10 +512,15 @@ export async function saveManagedProject(
   input: UpsertProjectInput,
   existingId?: string
 ): Promise<string> {
-  const uid = auth.currentUser?.uid;
+  const uid = auth?.currentUser?.uid;
   if (!uid) throw new Error('Must be signed in to manage projects.');
 
   const safeStack = input.stack.map((s) => clamp(s, 40)).filter(Boolean).slice(0, 10);
+  const safePlatforms = sanitizePlatformList(input.platforms ?? []);
+  const safeScreenshot = sanitizeSafeHttpOrPath(input.screenshotUrl ?? '');
+  const safeDownload = sanitizeSafeHttpOrPath(input.downloadUrl ?? '');
+  const safeTag = clamp(input.releaseTag ?? '', 60);
+  const safeRepoSlug = clamp(input.repoSlug ?? '', 120);
 
   if (existingId) {
     const path = `managedProjects/${existingId}`;
@@ -448,6 +536,11 @@ export async function saveManagedProject(
         stack: safeStack,
         liveUrl: clamp(input.liveUrl, 240),
         repoUrl: clamp(input.repoUrl ?? '', 240),
+        platforms: safePlatforms,
+        screenshotUrl: safeScreenshot,
+        releaseTag: safeTag,
+        downloadUrl: safeDownload,
+        repoSlug: safeRepoSlug,
         published: input.published,
         featured: input.featured,
         updatedAt: serverTimestamp(),
@@ -473,6 +566,11 @@ export async function saveManagedProject(
       stack: safeStack,
       liveUrl: clamp(input.liveUrl, 240),
       repoUrl: clamp(input.repoUrl ?? '', 240),
+      platforms: safePlatforms,
+      screenshotUrl: safeScreenshot,
+      releaseTag: safeTag,
+      downloadUrl: safeDownload,
+      repoSlug: safeRepoSlug,
       published: input.published,
       featured: input.featured,
       ownerId: uid,
@@ -563,6 +661,9 @@ export async function fetchTrafficEvents(): Promise<TrafficEventRecord[]> {
 }
 
 export async function fetchSiteSettings(): Promise<SiteSettings> {
+  if (!isFirebaseConfigured) {
+    return readCache<SiteSettings>('public:settings')?.data ?? DEFAULT_SITE_SETTINGS;
+  }
   try {
     const snap = await getDoc(doc(db, 'siteSettings', 'portfolio'));
     if (!snap.exists()) {
@@ -621,6 +722,9 @@ export async function saveSiteSettings(settings: SiteSettings): Promise<void> {
 }
 
 export async function fetchCvConfig(): Promise<CvConfig> {
+  if (!isFirebaseConfigured) {
+    return readCache<CvConfig>('public:cv')?.data ?? DEFAULT_CV_CONFIG;
+  }
   try {
     const snap = await getDoc(doc(db, 'siteSettings', 'cv'));
     if (!snap.exists()) {
@@ -852,6 +956,9 @@ export interface SubmitFeedbackInput {
 }
 
 export async function submitUserFeedbackToFirestore(input: SubmitFeedbackInput): Promise<string> {
+  if (!isFirebaseConfigured) {
+    throw new Error('Firebase is not configured.');
+  }
   const docId = sanitizeId(`fb-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`);
   const cleanEmail = clamp(input.contactEmail, 160);
   const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail) ? cleanEmail : '';
@@ -911,6 +1018,11 @@ export function subscribeUserFeedback(
   onData: (items: UserFeedbackRecord[], fromCache: boolean) => void,
   onError?: (err: unknown) => void
 ): () => void {
+  if (!isFirebaseConfigured) {
+    const cached = readCache<UserFeedbackRecord[]>('admin:feedback');
+    onData(cached?.data ?? [], true);
+    return () => {};
+  }
   const path = 'userFeedback';
   const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(80));
   return onSnapshot(
@@ -957,7 +1069,7 @@ export async function deleteFeedbackRecord(id: string, category: FeedbackCategor
 }
 
 export async function flushOfflineOutbox(): Promise<{ synced: number; remaining: number }> {
-  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+  if (!isFirebaseConfigured || (typeof navigator !== 'undefined' && !navigator.onLine)) {
     return { synced: 0, remaining: getOfflineQueue().length };
   }
   const queue = getOfflineQueue();

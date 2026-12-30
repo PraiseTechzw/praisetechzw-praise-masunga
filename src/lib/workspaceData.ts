@@ -10,9 +10,15 @@ import {
   setDoc,
   updateDoc,
 } from 'firebase/firestore';
-import { auth, db, handleFirestoreError, OperationType } from './firebase';
-import { logAdminActivity } from './adminData';
+import { auth, db, isFirebaseConfigured, handleFirestoreError, OperationType } from './firebase';
+import {
+  logAdminActivity,
+  sanitizePlatformList,
+  sanitizeSafeHttpOrPath,
+  type ManagedPlatformId,
+} from './adminData';
 import { readCache, writeCache } from './offlineCache';
+import { sanitizeSubtasks, type TaskSubtask } from './projectOsExtras';
 
 export type ProjectStage =
   | 'idea'
@@ -45,6 +51,10 @@ export interface WorkspaceProject {
   targetDate: string;
   progress: number;
   stack: string[];
+  platforms?: ManagedPlatformId[];
+  screenshotUrl?: string;
+  downloadUrl?: string;
+  milestone?: string;
   hasDeploy: boolean;
   hasRelease: boolean;
   hasTag: boolean;
@@ -68,6 +78,9 @@ export interface WorkspaceTask {
   kind: TaskKind;
   dueDate: string;
   githubRef: string;
+  sprintId?: string;
+  milestone?: string;
+  subtasks?: TaskSubtask[];
   ownerId: string;
   createdAtMs: number;
   updatedAtMs: number;
@@ -200,6 +213,10 @@ function mapProjectDoc(d: { id: string; data: () => Record<string, unknown> }): 
         ? Math.max(0, Math.min(100, Math.round(data.progress)))
         : 0,
     stack: Array.isArray(data.stack) ? data.stack.map(String).slice(0, 10) : [],
+    platforms: sanitizePlatformList(data.platforms),
+    screenshotUrl: sanitizeSafeHttpOrPath(data.screenshotUrl),
+    downloadUrl: sanitizeSafeHttpOrPath(data.downloadUrl),
+    milestone: String(data.milestone ?? ''),
     hasDeploy: Boolean(data.hasDeploy),
     hasRelease: Boolean(data.hasRelease),
     hasTag: Boolean(data.hasTag),
@@ -226,6 +243,9 @@ function mapTaskDoc(d: { id: string; data: () => Record<string, unknown> }): Wor
     kind: (data.kind as TaskKind) || 'feature',
     dueDate: String(data.dueDate ?? ''),
     githubRef: String(data.githubRef ?? ''),
+    sprintId: String(data.sprintId ?? ''),
+    milestone: String(data.milestone ?? ''),
+    subtasks: sanitizeSubtasks(data.subtasks),
     ownerId: String(data.ownerId ?? ''),
     createdAtMs: toMs(data.createdAt),
     updatedAtMs: toMs(data.updatedAt),
@@ -237,6 +257,7 @@ export function subscribeWorkspaceProjects(
 ): () => void {
   const cached = readCache<WorkspaceProject[]>(WS_PROJECTS_CACHE);
   if (cached) onData(cached.data, true);
+  if (!isFirebaseConfigured) return () => {};
 
   const q = query(collection(db, 'workspaceProjects'), orderBy('updatedAt', 'desc'), limit(120));
   return onSnapshot(
@@ -257,6 +278,7 @@ export function subscribeWorkspaceTasks(
 ): () => void {
   const cached = readCache<WorkspaceTask[]>(WS_TASKS_CACHE);
   if (cached) onData(cached.data, true);
+  if (!isFirebaseConfigured) return () => {};
 
   const q = query(collection(db, 'workspaceTasks'), orderBy('updatedAt', 'desc'), limit(250));
   return onSnapshot(
@@ -304,6 +326,10 @@ export async function saveWorkspaceProject(
     targetDate: safeDate(input.targetDate),
     progress: Math.max(0, Math.min(100, Math.round(input.progress || 0))),
     stack: cleanStack,
+    platforms: sanitizePlatformList(input.platforms ?? []),
+    screenshotUrl: sanitizeSafeHttpOrPath(input.screenshotUrl ?? ''),
+    downloadUrl: sanitizeSafeHttpOrPath(input.downloadUrl ?? ''),
+    milestone: clamp(input.milestone ?? '', 80),
     hasDeploy: Boolean(input.hasDeploy),
     hasRelease: Boolean(input.hasRelease),
     hasTag: Boolean(input.hasTag),
@@ -358,6 +384,14 @@ export async function patchWorkspaceProject(
   if (patch.stack !== undefined) {
     cleanPatch.stack = patch.stack.map((s) => clamp(s, 32)).filter(Boolean).slice(0, 10);
   }
+  if (patch.platforms !== undefined) cleanPatch.platforms = sanitizePlatformList(patch.platforms);
+  if (patch.screenshotUrl !== undefined) {
+    cleanPatch.screenshotUrl = sanitizeSafeHttpOrPath(patch.screenshotUrl);
+  }
+  if (patch.downloadUrl !== undefined) {
+    cleanPatch.downloadUrl = sanitizeSafeHttpOrPath(patch.downloadUrl);
+  }
+  if (patch.milestone !== undefined) cleanPatch.milestone = clamp(patch.milestone, 80);
   if (patch.hasDeploy !== undefined) cleanPatch.hasDeploy = Boolean(patch.hasDeploy);
   if (patch.hasRelease !== undefined) cleanPatch.hasRelease = Boolean(patch.hasRelease);
   if (patch.hasTag !== undefined) cleanPatch.hasTag = Boolean(patch.hasTag);
@@ -406,6 +440,9 @@ export async function saveWorkspaceTask(
     kind: input.kind,
     dueDate: safeDate(input.dueDate),
     githubRef: clamp(input.githubRef, 200),
+    sprintId: clamp(input.sprintId ?? '', 80),
+    milestone: clamp(input.milestone ?? '', 80),
+    subtasks: sanitizeSubtasks(input.subtasks ?? []),
     updatedAt: serverTimestamp(),
   };
 
@@ -441,6 +478,9 @@ export async function patchWorkspaceTask(
   if (patch.kind !== undefined) cleanPatch.kind = patch.kind;
   if (patch.dueDate !== undefined) cleanPatch.dueDate = safeDate(patch.dueDate);
   if (patch.githubRef !== undefined) cleanPatch.githubRef = clamp(patch.githubRef, 200);
+  if (patch.sprintId !== undefined) cleanPatch.sprintId = clamp(patch.sprintId, 80);
+  if (patch.milestone !== undefined) cleanPatch.milestone = clamp(patch.milestone, 80);
+  if (patch.subtasks !== undefined) cleanPatch.subtasks = sanitizeSubtasks(patch.subtasks);
 
   try {
     await updateDoc(doc(db, 'workspaceTasks', task.id), cleanPatch);
