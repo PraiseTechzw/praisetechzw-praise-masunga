@@ -4,6 +4,7 @@ import { registerSW } from 'virtual:pwa-register';
 import { Navbar } from './components/Navbar';
 import { Hero } from './components/Hero';
 import { ProjectsSection } from './components/ProjectsSection';
+import { AboutSection } from './components/AboutSection';
 import { Footer } from './components/Footer';
 import { PortfolioModals } from './components/PortfolioModals';
 import { StartProjectModal } from './components/StartProjectModal';
@@ -476,6 +477,11 @@ function AppShell() {
             onStartProject={(ref) => openStartProject(ref)}
             cloudProjects={cloudProjects}
           />
+
+          <AboutSection
+            onOpenCV={handleOpenCV}
+            onStartProject={(ref) => openStartProject(ref)}
+          />
         </main>
 
         <Footer
@@ -569,6 +575,18 @@ function AppShell() {
                     closeChangelog();
                     closeLegal();
                     window.location.hash = '#projects';
+                  },
+                },
+                {
+                  id: 'go-about',
+                  label: 'About Praise Masunga',
+                  group: 'Navigate',
+                  hint: 'Bio, ventures, Chinhoyi ZW & focus areas',
+                  keywords: 'praise masunga about bio founder chinhoyi zimbabwe software engineer profile',
+                  onSelect: () => {
+                    closeChangelog();
+                    closeLegal();
+                    window.location.hash = '#about';
                   },
                 },
                 {

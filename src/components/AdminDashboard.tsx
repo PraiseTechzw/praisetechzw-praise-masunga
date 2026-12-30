@@ -76,6 +76,7 @@ import {
   saveManagedProject,
   saveSiteSettings,
   submitProjectBriefToFirestore,
+  subscribeActivityLogs,
   subscribeBriefs,
   subscribeUserFeedback,
   updateBriefAdminFields,
@@ -250,6 +251,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
   const [changelogEntries, setChangelogEntries] = useState<ChangelogEntry[]>([]);
   const [cmdPaletteOpen, setCmdPaletteOpen] = useState(false);
   const [logs, setLogs] = useState<ActivityLogRecord[]>([]);
+  const [logsLive, setLogsLive] = useState(false);
   const [trafficEvents, setTrafficEvents] = useState<TrafficEventRecord[]>([]);
   const [siteSettings, setSiteSettings] = useState<SiteSettings>(DEFAULT_SITE_SETTINGS);
   const [savingSettings, setSavingSettings] = useState(false);
@@ -501,6 +503,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
     const unsubChangelog = subscribeChangelogEntries((items) => {
       setChangelogEntries(items);
     });
+    const unsubLogs = subscribeActivityLogs((items, fromCache) => {
+      setLogs(items);
+      setLogsLive(!fromCache);
+    });
 
     return () => {
       unsubBriefs();
@@ -509,6 +515,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
       unsubWsTasks();
       unsubWsSprints();
       unsubChangelog();
+      unsubLogs();
     };
   }, [authReady, isAdmin, showToast]);
 
@@ -2455,6 +2462,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
         {tab === 'activity' && (
           <AdminActivitySettingsPanel
             logs={logs}
+            logsLive={logsLive}
             siteSettings={siteSettings}
             savingSettings={savingSettings}
             dashboardPrefs={dashboardPrefs}

@@ -619,6 +619,42 @@ export async function fetchActivityLogs(): Promise<ActivityLogRecord[]> {
   }
 }
 
+export function subscribeActivityLogs(
+  onData: (items: ActivityLogRecord[], fromCache: boolean) => void,
+  onError?: (err: unknown) => void
+): () => void {
+  if (!isFirebaseConfigured) {
+    const cached = readCache<ActivityLogRecord[]>('admin:logs');
+    onData(cached?.data ?? [], true);
+    return () => {};
+  }
+  const path = 'activityLogs';
+  const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(80));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items = snap.docs.map((d) => {
+        const data = d.data();
+        return {
+          id: d.id,
+          action: String(data.action ?? ''),
+          target: String(data.target ?? ''),
+          kind: (data.kind as ActivityLogRecord['kind']) || 'system',
+          actorEmail: String(data.actorEmail ?? ''),
+          createdAtMs: toMs(data.createdAt),
+        };
+      });
+      writeCache('admin:logs', items);
+      onData(items, snap.metadata.fromCache);
+    },
+    (error) => {
+      const cached = readCache<ActivityLogRecord[]>('admin:logs');
+      if (cached) onData(cached.data, true);
+      onError?.(error);
+    }
+  );
+}
+
 export async function fetchTrafficEvents(): Promise<TrafficEventRecord[]> {
   const path = 'trafficEvents';
   try {

@@ -36,7 +36,8 @@
     />
     <meta property="og:url" content="https://www.praisetechzw.co.zw/" />
     <meta property="og:image" content="https://www.praisetechzw.co.zw/og-cover.jpg" />
-    <meta property="og:image:alt" content="PraiseTechzw software engineering studio cover" />
+    <meta property="og:image:secure_url" content="https://www.praisetechzw.co.zw/og-cover.jpg" />
+    <meta property="og:image:alt" content="PraiseTechzw — Praise Masunga software engineering studio cover" />
     <meta property="og:image:width" content="1280" />
     <meta property="og:image:height" content="720" />
 
@@ -50,6 +51,7 @@
       content="Explore Praise Masunga's portfolio of Android apps, offline-first tools, AI companions, and full-stack web platforms built in Chinhoyi, Zimbabwe."
     />
     <meta name="twitter:image" content="https://www.praisetechzw.co.zw/og-cover.jpg" />
+    <meta name="twitter:image:alt" content="PraiseTechzw — Praise Masunga software engineering studio cover" />
 
     <!-- Structured Data (Schema.org JSON-LD) -->
     <script type="application/ld+json">
@@ -57,10 +59,20 @@
         "@context": "https://schema.org",
         "@graph": [
           {
+            "@type": "ProfilePage",
+            "@id": "https://www.praisetechzw.co.zw/#profile",
+            "url": "https://www.praisetechzw.co.zw/",
+            "name": "Praise Masunga (PraiseTechzw) — Software Engineer & Product Builder",
+            "mainEntity": { "@id": "https://www.praisetechzw.co.zw/#person" }
+          },
+          {
             "@type": "Person",
+            "@id": "https://www.praisetechzw.co.zw/#person",
             "name": "Praise Masunga",
-            "alternateName": "PraiseTechzw",
+            "alternateName": ["PraiseTechzw", "PraiseTech"],
             "jobTitle": "Software Engineer & Product Builder",
+            "description": "Praise Masunga is a software engineer and product builder in Chinhoyi, Zimbabwe crafting native Android apps, offline-first utilities, AI companions, and full-stack web platforms.",
+            "image": "https://www.praisetechzw.co.zw/og-cover.jpg",
             "email": "mailto:praisetechzw@gmail.com",
             "url": "https://www.praisetechzw.co.zw/",
             "address": {
@@ -93,9 +105,26 @@
           },
           {
             "@type": "WebSite",
+            "@id": "https://www.praisetechzw.co.zw/#website",
             "name": "PraiseTechzw",
+            "alternateName": "Praise Masunga Portfolio",
             "url": "https://www.praisetechzw.co.zw/",
-            "description": "Portfolio of Praise Masunga (PraiseTechzw) — Software Engineer & Product Builder crafting mobile apps, web platforms, and developer tools from Chinhoyi, Zimbabwe."
+            "description": "Portfolio of Praise Masunga (PraiseTechzw) — Software Engineer & Product Builder crafting mobile apps, web platforms, and developer tools from Chinhoyi, Zimbabwe.",
+            "publisher": { "@id": "https://www.praisetechzw.co.zw/#person" },
+            "potentialAction": {
+              "@type": "SearchAction",
+              "target": "https://www.praisetechzw.co.zw/#projects?q={search_term_string}",
+              "query-input": "required name=search_term_string"
+            }
+          },
+          {
+            "@type": "BreadcrumbList",
+            "itemListElement": [
+              { "@type": "ListItem", "position": 1, "name": "Home", "item": "https://www.praisetechzw.co.zw/" },
+              { "@type": "ListItem", "position": 2, "name": "Projects", "item": "https://www.praisetechzw.co.zw/#projects" },
+              { "@type": "ListItem", "position": 3, "name": "About Praise Masunga", "item": "https://www.praisetechzw.co.zw/#about" },
+              { "@type": "ListItem", "position": 4, "name": "Contact", "item": "https://www.praisetechzw.co.zw/#contact" }
+            ]
           },
           {
             "@type": "ItemList",
