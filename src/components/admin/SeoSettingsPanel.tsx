@@ -91,7 +91,7 @@ export const SeoSettingsPanel: React.FC<SeoSettingsPanelProps> = ({
         {/* Live Settings Form */}
         <form
           onSubmit={handleSubmit}
-          className="xl:col-span-7 rounded-[26px] bg-[#1C1C24] border border-white/[0.06] p-6 space-y-5"
+          className="xl:col-span-7 neu-admin-raised rounded-[26px] p-6 space-y-5"
         >
           <div className="flex items-center justify-between">
             <h3 className="font-display text-base font-semibold text-white">
@@ -108,7 +108,7 @@ export const SeoSettingsPanel: React.FC<SeoSettingsPanelProps> = ({
                 value={draft.availabilityText}
                 onChange={(e) => setDraft({ ...draft, availabilityText: e.target.value })}
                 maxLength={100}
-                className="h-10 w-full rounded-xl bg-[#131318] border border-white/[0.08] px-3.5 text-xs text-white focus:outline-none focus:border-[#2563EB]"
+                className="neu-admin-inset-sm h-10 w-full rounded-xl px-3.5 text-xs text-white focus:outline-none focus:ring-1 focus:ring-[#2563EB]"
               />
             </label>
 
@@ -119,7 +119,7 @@ export const SeoSettingsPanel: React.FC<SeoSettingsPanelProps> = ({
                 value={draft.contactEmail}
                 onChange={(e) => setDraft({ ...draft, contactEmail: e.target.value })}
                 maxLength={160}
-                className="h-10 w-full rounded-xl bg-[#131318] border border-white/[0.08] px-3.5 text-xs text-white focus:outline-none focus:border-[#2563EB]"
+                className="neu-admin-inset-sm h-10 w-full rounded-xl px-3.5 text-xs text-white focus:outline-none focus:ring-1 focus:ring-[#2563EB]"
               />
             </label>
 
@@ -130,7 +130,7 @@ export const SeoSettingsPanel: React.FC<SeoSettingsPanelProps> = ({
                 value={draft.githubUsername}
                 onChange={(e) => setDraft({ ...draft, githubUsername: e.target.value })}
                 maxLength={60}
-                className="h-10 w-full rounded-xl bg-[#131318] border border-white/[0.08] px-3.5 text-xs font-mono text-white focus:outline-none focus:border-[#2563EB]"
+                className="neu-admin-inset-sm h-10 w-full rounded-xl px-3.5 text-xs font-mono text-white focus:outline-none focus:ring-1 focus:ring-[#2563EB]"
               />
             </label>
 
@@ -146,7 +146,7 @@ export const SeoSettingsPanel: React.FC<SeoSettingsPanelProps> = ({
                 value={draft.seoTitle}
                 onChange={(e) => setDraft({ ...draft, seoTitle: e.target.value })}
                 maxLength={90}
-                className="h-10 w-full rounded-xl bg-[#131318] border border-white/[0.08] px-3.5 text-xs text-white focus:outline-none focus:border-[#2563EB]"
+                className="neu-admin-inset-sm h-10 w-full rounded-xl px-3.5 text-xs text-white focus:outline-none focus:ring-1 focus:ring-[#2563EB]"
               />
             </label>
 
@@ -162,13 +162,13 @@ export const SeoSettingsPanel: React.FC<SeoSettingsPanelProps> = ({
                 value={draft.seoDescription}
                 onChange={(e) => setDraft({ ...draft, seoDescription: e.target.value })}
                 maxLength={200}
-                className="w-full rounded-xl bg-[#131318] border border-white/[0.08] px-3.5 py-2.5 text-xs text-white leading-relaxed focus:outline-none focus:border-[#2563EB] resize-none"
+                className="neu-admin-inset-sm w-full rounded-xl px-3.5 py-2.5 text-xs text-white leading-relaxed focus:outline-none focus:ring-1 focus:ring-[#2563EB] resize-none"
               />
             </label>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
-            <label className="flex items-center justify-between gap-3 rounded-xl bg-[#131318] border border-white/[0.06] px-4 py-3 cursor-pointer">
+            <label className="neu-admin-inset-sm flex items-center justify-between gap-3 rounded-xl px-4 py-3 cursor-pointer">
               <div>
                 <p className="text-xs font-semibold text-white">Accepting projects</p>
                 <p className="text-[11px] text-white/45">Green vs amber hero indicator</p>
@@ -181,7 +181,7 @@ export const SeoSettingsPanel: React.FC<SeoSettingsPanelProps> = ({
               />
             </label>
 
-            <label className="flex items-center justify-between gap-3 rounded-xl bg-[#131318] border border-white/[0.06] px-4 py-3 cursor-pointer">
+            <label className="neu-admin-inset-sm flex items-center justify-between gap-3 rounded-xl px-4 py-3 cursor-pointer">
               <div>
                 <p className="text-xs font-semibold text-white">Track visitor traffic</p>
                 <p className="text-[11px] text-white/45">Anonymous Firestore analytics</p>
@@ -199,7 +199,7 @@ export const SeoSettingsPanel: React.FC<SeoSettingsPanelProps> = ({
             <button
               type="submit"
               disabled={saving}
-              className="inline-flex h-10 items-center gap-2 rounded-full bg-[#2563EB] px-5 text-xs font-semibold text-white hover:bg-[#1D4ED8] transition-colors disabled:opacity-60"
+              className="neu-admin-btn-primary inline-flex h-10 items-center gap-2 rounded-full px-5 text-xs font-semibold text-white disabled:opacity-60"
             >
               <Save className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{saving ? 'Saving settings...' : 'Save live settings'}</span>
@@ -209,14 +209,14 @@ export const SeoSettingsPanel: React.FC<SeoSettingsPanelProps> = ({
 
         {/* Live Search Snippet + Social Card Preview */}
         <div className="xl:col-span-5 space-y-5">
-          <div className="rounded-[26px] bg-[#1C1C24] border border-white/[0.06] p-6">
+          <div className="neu-admin-raised rounded-[26px] p-6">
             <div className="flex items-center gap-2 mb-4">
               <Search className="h-4 w-4 text-[#4F6BFF]" aria-hidden="true" />
               <h3 className="font-display text-base font-semibold text-white">
                 Search snippet preview
               </h3>
             </div>
-            <div className="rounded-2xl bg-[#131318] border border-white/[0.07] p-4">
+            <div className="neu-admin-inset rounded-2xl p-4">
               <div className="flex items-center gap-2 text-[11px] text-white/50">
                 <Globe className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>www.praisetechzw.co.zw</span>
@@ -229,7 +229,7 @@ export const SeoSettingsPanel: React.FC<SeoSettingsPanelProps> = ({
               </p>
             </div>
 
-            <div className="mt-4 overflow-hidden rounded-2xl border border-white/[0.08] bg-[#131318]">
+            <div className="neu-admin-inset-sm mt-4 overflow-hidden rounded-2xl">
               <img
                 src="/og-cover.jpg"
                 alt="PraiseTechzw OpenGraph social card preview"
@@ -242,7 +242,7 @@ export const SeoSettingsPanel: React.FC<SeoSettingsPanelProps> = ({
             </div>
           </div>
 
-          <div className="rounded-[26px] bg-[#1C1C24] border border-white/[0.06] p-6">
+          <div className="neu-admin-raised rounded-[26px] p-6">
             <div className="flex items-center gap-2 mb-4">
               <ShieldCheck className="h-4 w-4 text-emerald-400" aria-hidden="true" />
               <h3 className="font-display text-base font-semibold text-white">SEO health checks</h3>
@@ -269,7 +269,7 @@ export const SeoSettingsPanel: React.FC<SeoSettingsPanelProps> = ({
       </div>
 
       {/* SEO Static Files Matrix */}
-      <div className="rounded-[26px] bg-[#1C1C24] border border-white/[0.06] p-6">
+      <div className="neu-admin-raised rounded-[26px] p-6">
         <div className="flex items-center gap-2 mb-4">
           <FileCode2 className="h-4 w-4 text-[#A855F7]" aria-hidden="true" />
           <h3 className="font-display text-base font-semibold text-white">
@@ -285,7 +285,7 @@ export const SeoSettingsPanel: React.FC<SeoSettingsPanelProps> = ({
                 href={file.path}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex items-center justify-between gap-3 rounded-2xl bg-[#131318] border border-white/[0.06] px-4 py-3 hover:border-[#2563EB]/60 transition-colors group"
+                className="neu-admin-raised-sm neu-admin-raised-hover flex items-center justify-between gap-3 rounded-2xl px-4 py-3 group"
               >
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
@@ -313,7 +313,7 @@ export const SeoSettingsPanel: React.FC<SeoSettingsPanelProps> = ({
       </div>
 
       {/* Firebase Project & Custom Domain Setup Checklist */}
-      <div className="rounded-[26px] bg-[#1C1C24] border border-white/[0.06] p-6 space-y-4">
+      <div className="neu-admin-raised rounded-[26px] p-6 space-y-4">
         <div className="flex items-center gap-2">
           <Database className="h-4 w-4 text-amber-400" aria-hidden="true" />
           <h3 className="font-display text-base font-semibold text-white">
@@ -321,7 +321,7 @@ export const SeoSettingsPanel: React.FC<SeoSettingsPanelProps> = ({
           </h3>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-          <div className="rounded-2xl bg-[#131318] border border-white/[0.06] p-4 space-y-1.5">
+          <div className="neu-admin-inset rounded-2xl p-4 space-y-1.5">
             <p className="text-white/45 text-[11px]">Active Firebase Project ID</p>
             <p className="font-mono font-semibold text-white break-all">
               {FIREBASE_CONFIG_META.projectId}
@@ -331,7 +331,7 @@ export const SeoSettingsPanel: React.FC<SeoSettingsPanelProps> = ({
               {FIREBASE_CONFIG_META.databaseId}
             </p>
           </div>
-          <div className="rounded-2xl bg-[#131318] border border-white/[0.06] p-4 space-y-2.5">
+          <div className="neu-admin-inset rounded-2xl p-4 space-y-2.5">
             <p className="text-white/80 font-semibold">
               Add bare hostnames (no <span className="font-mono">https://</span> or trailing slash) in this exact project:
             </p>

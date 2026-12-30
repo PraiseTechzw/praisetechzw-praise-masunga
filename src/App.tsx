@@ -409,6 +409,9 @@ function AppShell() {
         <StartProjectModal
           open={startProjectOpen}
           referenceProject={startProjectRef}
+          contactEmail={siteSettings.contactEmail}
+          availabilityText={siteSettings.availabilityText}
+          acceptingProjects={siteSettings.acceptingProjects}
           onClose={() => setStartProjectOpen(false)}
           onBriefSaved={({ briefCode, queuedOffline }) => {
             showToast(

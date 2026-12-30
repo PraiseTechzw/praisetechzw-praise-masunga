@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { motion, AnimatePresence, animate } from 'framer-motion';
 import {
   Search,
   ArrowUpRight,
@@ -31,6 +31,9 @@ import {
   FileText,
   MessageSquare,
   WifiOff,
+  Phone,
+  Rocket,
+  CloudUpload,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -66,17 +69,20 @@ import {
   fetchSiteSettings,
   fetchTrafficEvents,
   fetchUserFeedback,
+  flushOfflineOutbox,
   logAdminActivity,
   saveCvConfig,
   saveManagedProject,
   saveSiteSettings,
   submitProjectBriefToFirestore,
+  subscribeBriefs,
+  subscribeUserFeedback,
   updateBriefAdminFields,
   updateFeedbackAdminFields,
 } from '../lib/adminData';
 import { CvConfig, DEFAULT_CV_CONFIG } from '../data/cv';
 import { GitHubRepo, GitHubSnapshot, fetchGitHubSnapshot } from '../lib/github';
-import { formatCacheAge, readCache } from '../lib/offlineCache';
+import { OUTBOX_EVENT, formatCacheAge, getOfflineQueue, readCache } from '../lib/offlineCache';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import { useToast } from './FeedbackToast';
 import { PWAInstallButton } from './PWAInstallButton';
@@ -159,6 +165,34 @@ function formatRelative(ms: number): string {
   return new Date(ms).toLocaleDateString();
 }
 
+const AnimatedNumber: React.FC<{ value: number }> = ({ value }) => {
+  const [display, setDisplay] = useState(value);
+  const prevRef = useRef(value);
+
+  useEffect(() => {
+    const from = prevRef.current;
+    if (from === value) return;
+    prevRef.current = value;
+    const controls = animate(from, value, {
+      duration: 0.45,
+      ease: [0.16, 1, 0.3, 1],
+      onUpdate: (v) => setDisplay(Math.round(v)),
+    });
+    return () => controls.stop();
+  }, [value]);
+
+  return <>{display}</>;
+};
+
+const PANEL_EASE = [0.16, 1, 0.3, 1] as const;
+
+const buildWhatsAppUrl = (phone: string, briefCode: string) => {
+  const digits = phone.replace(/[^\d]/g, '');
+  if (!digits) return null;
+  const msg = encodeURIComponent(`Hi! Following up on your PraiseTechzw project brief ${briefCode}.`);
+  return `https://wa.me/${digits}?text=${msg}`;
+};
+
 interface AdminDashboardProps {
   onExit: () => void;
 }
@@ -195,6 +229,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
   const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(
     () => readCache('admin:briefs')?.savedAtMs ?? null
   );
+  const [queuedCount, setQueuedCount] = useState<number>(() => getOfflineQueue().length);
+  const seenBriefIdsRef = useRef<Set<string> | null>(null);
+  const seenFeedbackIdsRef = useRef<Set<string> | null>(null);
 
   // Live GitHub state
   const [ghSnapshot, setGhSnapshot] = useState<GitHubSnapshot | null>(null);
@@ -203,6 +240,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
 
   const [loading, setLoading] = useState(false);
   const [syncingLocal, setSyncingLocal] = useState(false);
+  const [syncingOutbox, setSyncingOutbox] = useState(false);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [copiedEmail, setCopiedEmail] = useState(false);
 
@@ -338,6 +376,60 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
       void loadAll();
     }
   }, [authReady, isAdmin, loadAll]);
+
+  // Real-time Firestore sync for incoming project briefs & user feedback
+  useEffect(() => {
+    if (!authReady || !isAdmin) return;
+    seenBriefIdsRef.current = null;
+    seenFeedbackIdsRef.current = null;
+
+    const unsubBriefs = subscribeBriefs((items, fromCache) => {
+      if (seenBriefIdsRef.current && !fromCache) {
+        const added = items.filter((b) => !seenBriefIdsRef.current?.has(b.id));
+        if (added.length > 0) {
+          playChime();
+          showToast({
+            title: added.length === 1 ? `New brief: ${added[0].briefCode}` : `${added.length} new briefs arrived`,
+            description: `${added[0].clientName} · ${added[0].projectType}`,
+            tone: 'success',
+          });
+        }
+      }
+      seenBriefIdsRef.current = new Set(items.map((b) => b.id));
+      setBriefs(items);
+      if (!fromCache) setLastSyncedAt(Date.now());
+    });
+
+    const unsubFeedback = subscribeUserFeedback((items, fromCache) => {
+      if (seenFeedbackIdsRef.current && !fromCache) {
+        const added = items.filter((f) => !seenFeedbackIdsRef.current?.has(f.id));
+        if (added.length > 0) {
+          showToast({
+            title: added.length === 1 ? 'New user feedback' : `${added.length} new feedback notes`,
+            description: added[0].message.slice(0, 72),
+            tone: 'info',
+          });
+        }
+      }
+      seenFeedbackIdsRef.current = new Set(items.map((f) => f.id));
+      setFeedbackItems(items);
+    });
+
+    return () => {
+      unsubBriefs();
+      unsubFeedback();
+    };
+  }, [authReady, isAdmin, showToast]);
+
+  useEffect(() => {
+    const syncQueue = () => setQueuedCount(getOfflineQueue().length);
+    window.addEventListener(OUTBOX_EVENT, syncQueue);
+    window.addEventListener('storage', syncQueue);
+    return () => {
+      window.removeEventListener(OUTBOX_EVENT, syncQueue);
+      window.removeEventListener('storage', syncQueue);
+    };
+  }, []);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -499,6 +591,59 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
     void logAdminActivity('Opened GitHub import', repo.name, 'github');
   };
 
+  const handleConvertBriefToProject = (brief: CloudProjectBrief) => {
+    playOpen();
+    setEditingProject(null);
+    const lowerType = brief.projectType.toLowerCase();
+    const guessCategory: UpsertProjectInput['category'] =
+      lowerType.includes('mobile') || lowerType.includes('app')
+        ? 'Apps'
+        : lowerType.includes('ai')
+          ? 'AI'
+          : lowerType.includes('game')
+            ? 'Games'
+            : 'Web';
+    const guessedStack = brief.features.slice(0, 6);
+    setProjForm({
+      name: brief.organization?.trim() || `${brief.projectType.split('/')[0].trim()} Build`,
+      subtitle: `${brief.projectType} · ${brief.briefCode}`,
+      category: guessCategory,
+      group: guessCategory === 'Apps' ? 'product' : 'platform',
+      status: 'In Progress',
+      year: String(new Date().getFullYear()),
+      summary: (brief.summary || `Custom ${brief.projectType.toLowerCase()} commissioned by ${brief.clientName}.`).slice(0, 580),
+      stack: guessedStack.length > 0 ? guessedStack : ['React', 'TypeScript'],
+      liveUrl: '',
+      repoUrl: '',
+      published: false,
+      featured: false,
+    });
+    setStackInput((guessedStack.length > 0 ? guessedStack : ['React', 'TypeScript']).join(', '));
+    setActiveBrief(null);
+    setProjectModalOpen(true);
+    notify(`Drafted project from ${brief.briefCode}`, 'info');
+  };
+
+  const handleFlushOutboxNow = async () => {
+    if (syncingOutbox) return;
+    setSyncingOutbox(true);
+    try {
+      const { synced, remaining } = await flushOfflineOutbox();
+      setQueuedCount(remaining);
+      if (synced > 0) {
+        playChime();
+        notify(`Synced ${synced} queued submission${synced === 1 ? '' : 's'}`);
+        await loadAll();
+      } else if (remaining > 0) {
+        notify(`${remaining} item${remaining === 1 ? '' : 's'} still waiting for connection`, 'warning');
+      } else {
+        notify('Offline queue is empty', 'info');
+      }
+    } finally {
+      setSyncingOutbox(false);
+    }
+  };
+
   const handleSaveProject = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!projForm.name.trim() || !projForm.subtitle.trim() || !projForm.summary.trim()) {
@@ -619,9 +764,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
         contactMethod: 'Email' | 'WhatsApp / Phone' | 'Either';
       }>;
       const existingCodes = new Set(briefs.map((b) => b.briefCode));
+      const queuedCodes = new Set(
+        getOfflineQueue()
+          .filter((item) => item.kind === 'brief')
+          .map((item) => item.payload.briefCode)
+      );
       let synced = 0;
       for (const item of parsed) {
-        if (existingCodes.has(item.id)) continue;
+        if (existingCodes.has(item.id) || queuedCodes.has(item.id)) continue;
         await submitProjectBriefToFirestore({
           briefCode: item.id,
           projectType: item.projectType || 'Web Project',
@@ -725,15 +875,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
   }, [briefs, trafficEvents, managedProjects]);
 
   const segments = useMemo(() => {
-    const totalItems =
-      Math.max(
-        1,
-        counts.totalPageViews +
-          briefs.length +
-          managedProjects.length +
-          (ghSnapshot?.repos.length ?? 0)
-      );
-    const pct = (n: number) => Math.max(12, Math.round((n / totalItems) * 100));
+    const rawTotal =
+      counts.totalPageViews +
+      briefs.length +
+      managedProjects.length +
+      (ghSnapshot?.repos.length ?? 0);
+    const pct = (n: number) => (rawTotal === 0 ? 0 : Math.round((n / rawTotal) * 100));
     return [
       { label: 'Traffic views', count: counts.totalPageViews, pct: pct(counts.totalPageViews), style: 'pink' as const },
       { label: 'Client briefs', count: briefs.length, pct: pct(briefs.length), style: 'white' as const },
@@ -835,10 +982,22 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
     [feedbackItems]
   );
 
+  const filteredManagedProjects = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return managedProjects;
+    return managedProjects.filter(
+      (p) =>
+        p.name.toLowerCase().includes(q) ||
+        p.subtitle.toLowerCase().includes(q) ||
+        p.summary.toLowerCase().includes(q) ||
+        p.category.toLowerCase().includes(q)
+    );
+  }, [managedProjects, searchQuery]);
+
   const navItems: Array<{ id: AdminTab; label: string; Icon: React.FC<{ className?: string }>; badge?: number }> = [
     { id: 'overview', label: 'Overview', Icon: BarChart3 },
     { id: 'traffic', label: 'Traffic', Icon: Eye },
-    { id: 'briefs', label: 'Briefs', Icon: Inbox },
+    { id: 'briefs', label: 'Briefs', Icon: Inbox, badge: counts.newCount },
     { id: 'feedback', label: 'Feedback', Icon: MessageSquare, badge: unreadFeedbackCount },
     { id: 'portfolio', label: 'Portfolio', Icon: Layers },
     { id: 'cv', label: 'CV', Icon: FileText },
@@ -869,15 +1028,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
   }
 
   return (
-    <div className="min-h-screen bg-[#131318] text-white font-sans antialiased">
+    <div className="min-h-screen admin-shell font-sans antialiased">
       <div className="mx-auto max-w-[1400px] px-4 sm:px-6 lg:px-8 py-5 sm:py-6 space-y-6">
-        {/* Top Bar matching reference capsule navigation */}
+        {/* Top Bar matching neumorphic capsule navigation */}
         <header className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3 shrink-0">
             <button
               type="button"
               onClick={onExit}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[#1C1C24] border border-white/[0.08] text-white/75 hover:text-white hover:border-white/20 transition-colors"
+              className="neu-admin-btn inline-flex h-10 w-10 items-center justify-center rounded-full text-white/80 hover:text-white"
               aria-label="Back to public portfolio"
               title="Back to portfolio"
             >
@@ -895,7 +1054,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
             aria-label="Admin navigation"
             className="order-3 lg:order-2 w-full lg:w-auto overflow-x-auto no-scrollbar"
           >
-            <div className="inline-flex items-center gap-1 rounded-full bg-[#1C1C24] border border-white/[0.06] p-1 min-w-max">
+            <div className="neu-admin-inset inline-flex items-center gap-1 rounded-full p-1.5 min-w-max">
               {navItems.map((item) => {
                 const active = tab === item.id;
                 return (
@@ -906,7 +1065,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
                       playTick();
                       setTab(item.id);
                     }}
-                    className={`relative inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                    className={`relative inline-flex items-center gap-1.5 rounded-full px-3.5 sm:px-4 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
                       active ? 'text-white' : 'text-white/55 hover:text-white'
                     }`}
                   >
@@ -914,14 +1073,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
                       <motion.span
                         layoutId="admin-nav-pill"
                         transition={{ type: 'spring', stiffness: 460, damping: 34 }}
-                        className="absolute inset-0 rounded-full bg-[#2E2E3A]"
+                        className="neu-admin-raised-sm absolute inset-0 rounded-full"
                         aria-hidden="true"
                       />
                     )}
                     <item.Icon className="relative z-10 h-3.5 w-3.5" aria-hidden="true" />
                     <span className="relative z-10">{item.label}</span>
                     {Boolean(item.badge && item.badge > 0) && (
-                      <span className="relative z-10 ml-0.5 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#EA580C] px-1 text-[10px] font-bold text-white tabular-nums">
+                      <span
+                        className={`relative z-10 ml-0.5 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full px-1 text-[10px] font-bold text-white tabular-nums ${
+                          item.id === 'briefs' ? 'bg-[#E6327C]' : 'bg-[#EA580C]'
+                        }`}
+                      >
                         {item.badge}
                       </span>
                     )}
@@ -932,9 +1095,21 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
           </nav>
 
           <div className="order-2 lg:order-3 flex items-center gap-2 shrink-0">
+            {queuedCount > 0 && (
+              <button
+                type="button"
+                onClick={() => void handleFlushOutboxNow()}
+                disabled={syncingOutbox}
+                className="neu-admin-btn inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-[11px] font-semibold text-amber-200 hover:text-white whitespace-nowrap shrink-0"
+                title="Sync queued offline submissions now"
+              >
+                <CloudUpload className={`h-3.5 w-3.5 ${syncingOutbox ? 'animate-pulse' : ''}`} aria-hidden="true" />
+                <span className="tabular-nums">{queuedCount} queued</span>
+              </button>
+            )}
             {!isOnline && (
               <span
-                className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-amber-400/40 bg-amber-500/15 px-3 py-1.5 text-[11px] font-semibold text-amber-200"
+                className="hidden sm:inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 px-3 py-1.5 text-[11px] font-semibold text-amber-200"
                 title={formatCacheAge(lastSyncedAt)}
               >
                 <WifiOff className="h-3.5 w-3.5" aria-hidden="true" />
@@ -958,7 +1133,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
                 setShowSearchBar((s) => !s);
               }}
               aria-label="Toggle search"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[#1C1C24] border border-white/[0.08] text-white/75 hover:text-white transition-colors"
+              className="neu-admin-btn inline-flex h-10 w-10 items-center justify-center rounded-full text-white/75 hover:text-white"
             >
               <Search className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -975,7 +1150,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
               }}
               aria-label="Refresh dashboard data"
               title={`Refresh data (${formatCacheAge(lastSyncedAt)})`}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[#1C1C24] border border-white/[0.08] text-white/75 hover:text-white transition-colors"
+              className="neu-admin-btn inline-flex h-10 w-10 items-center justify-center rounded-full text-white/75 hover:text-white"
             >
               <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
             </button>
@@ -987,7 +1162,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
               }}
               aria-label="Sign out"
               title="Sign out"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[#1C1C24] border border-white/[0.08] text-white/75 hover:text-rose-300 transition-colors"
+              className="neu-admin-btn inline-flex h-10 w-10 items-center justify-center rounded-full text-white/75 hover:text-rose-300"
             >
               <LogOut className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -996,10 +1171,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
                 src={user.photoURL}
                 alt={user.displayName || 'Admin profile'}
                 referrerPolicy="no-referrer"
-                className="h-9 w-9 rounded-full object-cover ring-2 ring-amber-400/70"
+                className="h-10 w-10 rounded-full object-cover ring-2 ring-amber-400/70"
               />
             ) : (
-              <div className="flex h-9 w-9 items-center justify-center rounded-full bg-amber-400 text-[#131318] text-xs font-bold">
+              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-amber-400 text-[#131318] text-xs font-bold">
                 {getInitials(user.displayName || 'Praise Masunga')}
               </div>
             )}
@@ -1010,11 +1185,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
         <AnimatePresence>
           {showSearchBar && (
             <motion.div
-              initial={{ opacity: 0, y: -6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -6 }}
-              transition={{ duration: 0.16 }}
-              className="flex items-center gap-2 rounded-full bg-[#1C1C24] border border-white/[0.1] px-4 py-2"
+              initial={{ opacity: 0, y: -8, scale: 0.99 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -8, scale: 0.99 }}
+              transition={{ duration: 0.18, ease: PANEL_EASE }}
+              className="neu-admin-inset flex items-center gap-2.5 rounded-full px-4 py-2.5"
             >
               <Search className="h-4 w-4 text-white/45" aria-hidden="true" />
               <input
@@ -1026,7 +1201,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
                     setTab('briefs');
                   }
                 }}
-                placeholder="Search briefs, clients, codes, or projects..."
+                placeholder="Search briefs, clients, feedback, or cloud projects..."
                 autoFocus
                 className="flex-1 bg-transparent text-sm text-white placeholder:text-white/40 focus:outline-none"
               />
@@ -1034,7 +1209,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
                 <button
                   type="button"
                   onClick={() => setSearchQuery('')}
-                  className="text-xs text-white/50 hover:text-white"
+                  className="text-xs text-white/55 hover:text-white"
                 >
                   Clear
                 </button>
@@ -1043,17 +1218,31 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
           )}
         </AnimatePresence>
 
-        {/* Error & Toast Alerts */}
-        {errorBanner && (
-          <div className="flex items-center justify-between gap-3 rounded-2xl border border-rose-400/30 bg-rose-500/10 px-4 py-3 text-xs text-rose-200">
-            <span>{errorBanner}</span>
-            <button type="button" onClick={() => setErrorBanner(null)} aria-label="Dismiss alert">
-              <X className="h-4 w-4" aria-hidden="true" />
-            </button>
-          </div>
-        )}
+        {/* Error Alerts */}
+        <AnimatePresence>
+          {errorBanner && (
+            <motion.div
+              initial={{ opacity: 0, y: -6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              className="flex items-center justify-between gap-3 rounded-2xl border border-rose-400/30 bg-rose-500/10 px-4 py-3 text-xs text-rose-200"
+            >
+              <span>{errorBanner}</span>
+              <button type="button" onClick={() => setErrorBanner(null)} aria-label="Dismiss alert">
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
-
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={tab}
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.22, ease: PANEL_EASE }}
+          >
 
         {/* ═══════════════════════ OVERVIEW ═══════════════════════ */}
         {tab === 'overview' && (
@@ -1065,21 +1254,21 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
                   Welcome in, <span className="text-white/45">{displayName}</span>
                 </h1>
 
-                <div className="mt-5 grid grid-cols-2 sm:grid-cols-4 gap-2 max-w-2xl">
+                <div className="mt-5 grid grid-cols-2 sm:grid-cols-4 gap-2.5 max-w-2xl">
                   {segments.map((seg) => (
                     <div key={seg.label} className="space-y-1.5">
                       <span className="block text-[11px] font-medium text-white/55 truncate">
                         {seg.label}
                       </span>
                       <div
-                        className={`h-8 rounded-full px-3 flex items-center justify-between text-[11px] font-semibold tabular-nums ${
+                        className={`h-9 rounded-full px-3.5 flex items-center justify-between text-[11px] font-semibold tabular-nums transition-transform duration-150 hover:-translate-y-0.5 ${
                           seg.style === 'pink'
-                            ? 'bg-[#E6327C] text-white'
+                            ? 'bg-[#E6327C] text-white shadow-[0_6px_16px_rgba(230,50,124,0.32)]'
                             : seg.style === 'white'
-                              ? 'bg-white text-[#111116]'
+                              ? 'bg-white text-[#111116] shadow-[0_6px_16px_rgba(255,255,255,0.14)]'
                               : seg.style === 'slate'
-                                ? 'bg-[#343442] text-white/90'
-                                : 'text-white/80'
+                                ? 'neu-admin-raised-sm text-white/90'
+                                : 'neu-admin-inset-sm text-white/80'
                         }`}
                         style={seg.style === 'hatch' ? HATCH_BG : undefined}
                       >
@@ -1093,60 +1282,66 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
 
               {/* 3 Giant Numeric KPIs */}
               <div className="grid grid-cols-3 gap-6 sm:gap-10 shrink-0">
-                <button
+                <motion.button
+                  whileHover={{ y: -2 }}
+                  whileTap={{ scale: 0.97 }}
                   type="button"
                   onClick={() => setTab('traffic')}
                   className="text-left group"
                 >
                   <div className="flex items-start gap-2">
-                    <span className="mt-1.5 inline-flex items-center rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-[#111116] tabular-nums">
+                    <span className="mt-1.5 text-[10px] font-semibold text-white/60 uppercase tracking-wider tabular-nums">
                       live
                     </span>
                     <span className="font-display text-4xl sm:text-5xl font-light tracking-tight text-white tabular-nums group-hover:text-[#60A5FA] transition-colors">
-                      {counts.totalPageViews}
+                      <AnimatedNumber value={counts.totalPageViews} />
                     </span>
                   </div>
                   <p className="mt-1 text-xs text-white/55">Portfolio views</p>
-                </button>
+                </motion.button>
 
-                <button
+                <motion.button
+                  whileHover={{ y: -2 }}
+                  whileTap={{ scale: 0.97 }}
                   type="button"
                   onClick={() => setTab('briefs')}
                   className="text-left group"
                 >
                   <div className="flex items-start gap-2">
-                    <span className="mt-1.5 inline-flex items-center rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-[#111116] tabular-nums">
+                    <span className="mt-1.5 text-[10px] font-semibold text-[#E6327C] tabular-nums">
                       +{counts.newCount}
                     </span>
                     <span className="font-display text-4xl sm:text-5xl font-light tracking-tight text-white tabular-nums group-hover:text-[#E6327C] transition-colors">
-                      {briefs.length}
+                      <AnimatedNumber value={briefs.length} />
                     </span>
                   </div>
                   <p className="mt-1 text-xs text-white/55">Client briefs</p>
-                </button>
+                </motion.button>
 
-                <button
+                <motion.button
+                  whileHover={{ y: -2 }}
+                  whileTap={{ scale: 0.97 }}
                   type="button"
                   onClick={() => setTab('github')}
                   className="text-left group"
                 >
                   <div className="flex items-start gap-2">
-                    <span className="mt-1.5 inline-flex items-center rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-[#111116] tabular-nums">
-                      {ghSnapshot ? `${ghSnapshot.repos.length}r` : '...'}
+                    <span className="mt-1.5 text-[10px] font-semibold text-amber-300 tabular-nums">
+                      {ghSnapshot ? `${ghSnapshot.repos.length}r` : '…'}
                     </span>
                     <span className="font-display text-4xl sm:text-5xl font-light tracking-tight text-white tabular-nums group-hover:text-amber-300 transition-colors">
-                      {ghSnapshot ? ghSnapshot.totalStars : '—'}
+                      {ghSnapshot ? <AnimatedNumber value={ghSnapshot.totalStars} /> : '—'}
                     </span>
                   </div>
                   <p className="mt-1 text-xs text-white/55">GitHub stars</p>
-                </button>
+                </motion.button>
               </div>
             </div>
 
             {/* Middle Row: Summary + Dual-Spline Chart + Cobalt Spotlight Card */}
             <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
               {/* Summary + Frequency Chart combined bento surface */}
-              <div className="xl:col-span-9 rounded-[28px] bg-[#1C1C24] border border-white/[0.06] p-5 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+              <div className="xl:col-span-9 neu-admin-raised rounded-[28px] p-5 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
                 <div className="lg:col-span-4 flex flex-col justify-between gap-4">
                   <div>
                     <h2 className="font-display text-base font-semibold text-white mb-4">
@@ -1157,13 +1352,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
                         { label: 'New briefs', count: counts.newCount, dot: '#E6327C', target: 'briefs' as AdminTab },
                         { label: 'Active builds', count: counts.activeCount, dot: '#22C55E', target: 'briefs' as AdminTab },
                         { label: 'Cloud projects', count: counts.liveCloudCount, dot: '#4F6BFF', target: 'portfolio' as AdminTab },
-                        { label: 'Project views', count: counts.totalProjectViews, dot: '#A855F7', target: 'traffic' as AdminTab },
+                        { label: 'Unread feedback', count: unreadFeedbackCount, dot: '#FB923C', target: 'feedback' as AdminTab },
                       ].map((row) => (
                         <button
                           key={row.label}
                           type="button"
-                          onClick={() => setTab(row.target)}
-                          className="w-full flex items-center justify-between rounded-2xl bg-[#24242F] hover:bg-[#2C2C3A] border border-white/[0.05] px-4 py-3 transition-colors"
+                          onClick={() => {
+                            playTick();
+                            setTab(row.target);
+                          }}
+                          className="neu-admin-raised-sm neu-admin-raised-hover w-full flex items-center justify-between rounded-2xl px-4 py-3"
                         >
                           <span className="inline-flex items-center gap-2.5 text-xs font-medium text-white/85">
                             <span
@@ -1173,7 +1371,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
                             />
                             {row.label}
                           </span>
-                          <span className="inline-flex h-6 min-w-[30px] items-center justify-center rounded-full bg-white/[0.08] px-2 font-mono text-[11px] font-semibold text-white tabular-nums">
+                          <span className="neu-admin-inset-sm inline-flex h-6 min-w-[32px] items-center justify-center rounded-full px-2 font-mono text-[11px] font-semibold text-white tabular-nums">
                             {row.count}
                           </span>
                         </button>
@@ -1184,7 +1382,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
                   <p className="flex items-start gap-2 text-[11px] leading-relaxed text-white/45">
                     <Info className="h-3.5 w-3.5 shrink-0 mt-0.5 text-white/35" aria-hidden="true" />
                     <span>
-                      Live totals from Firestore across {PROJECTS.length + counts.liveCloudCount} portfolio builds and {TECHNOLOGIES.length} skills.
+                      Live totals synced with Firestore across {PROJECTS.length + counts.liveCloudCount} builds and {TECHNOLOGIES.length} skills.
                     </span>
                   </p>
                 </div>
@@ -1194,17 +1392,30 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
                     <h2 className="font-display text-base font-semibold text-white">
                       Traffic &amp; brief frequency
                     </h2>
-                    <div className="flex items-center gap-1 rounded-full bg-[#131318] p-1">
+                    <div className="neu-admin-inset-sm flex items-center gap-1 rounded-full p-1">
                       {(['12m', '30d', '7d'] as TimeRange[]).map((r) => (
                         <button
                           key={r}
                           type="button"
-                          onClick={() => setTimeRange(r)}
-                          className={`rounded-full px-3 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                            timeRange === r ? 'bg-[#2E2E3A] text-white' : 'text-white/45 hover:text-white'
+                          onClick={() => {
+                            playTick();
+                            setTimeRange(r);
+                          }}
+                          className={`relative rounded-full px-3 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                            timeRange === r ? 'text-white' : 'text-white/45 hover:text-white'
                           }`}
                         >
-                          {r === '12m' ? '12 months' : r === '30d' ? '30 days' : '1 week'}
+                          {timeRange === r && (
+                            <motion.span
+                              layoutId="overview-range-pill"
+                              transition={{ type: 'spring', stiffness: 460, damping: 34 }}
+                              className="neu-admin-raised-sm absolute inset-0 rounded-full"
+                              aria-hidden="true"
+                            />
+                          )}
+                          <span className="relative z-10">
+                            {r === '12m' ? '12 months' : r === '30d' ? '30 days' : '1 week'}
+                          </span>
                         </button>
                       ))}
                     </div>
@@ -1258,48 +1469,55 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
                 </div>
               </div>
 
-              {/* Electric Cobalt-Blue Spotlight Card (from reference) */}
-              <div className="xl:col-span-3 rounded-[28px] bg-[#2563EB] p-6 flex flex-col justify-between overflow-hidden relative min-h-[290px]">
+              {/* Tactile Cobalt-Blue Spotlight Card */}
+              <div className="xl:col-span-3 neu-admin-spotlight rounded-[28px] p-6 flex flex-col justify-between overflow-hidden relative min-h-[290px]">
                 <div className="flex items-start justify-between gap-2">
                   <h2 className="font-display text-lg font-semibold text-white">
                     Portfolio Health
                   </h2>
                   <button
                     type="button"
-                    onClick={() => setTab('seo')}
+                    onClick={() => {
+                      playTick();
+                      setTab('seo');
+                    }}
                     aria-label="Open SEO and settings"
-                    className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-white/20 text-white hover:bg-white/30 transition-colors shrink-0"
+                    className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-white/20 text-white hover:bg-white/30 transition-all hover:scale-105 active:scale-95 shrink-0"
                   >
                     <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
                   </button>
                 </div>
 
                 <p className="mt-2 text-xs leading-relaxed text-white/85">
-                  SEO files, OpenGraph cards, structured JSON-LD, and live Firestore rules are active.
+                  Offline caching, real-time brief sync, SEO files, and Firestore security rules are active.
                 </p>
 
                 {/* Signature tilted white floating cards */}
                 <div className="mt-6 space-y-2.5">
-                  <button
+                  <motion.button
+                    whileHover={{ rotate: 0, scale: 1.02 }}
+                    whileTap={{ scale: 0.97 }}
                     type="button"
                     onClick={() => setTab('briefs')}
-                    className="w-full -rotate-2 hover:rotate-0 transition-transform rounded-2xl bg-white text-[#111116] px-4 py-3 flex items-center justify-between shadow-lg"
+                    className="w-full -rotate-2 rounded-2xl bg-white text-[#111116] px-4 py-3 flex items-center justify-between shadow-lg"
                   >
                     <span className="text-xs font-semibold">Priority briefs</span>
                     <span className="inline-flex h-6 min-w-[26px] items-center justify-center rounded-full bg-[#111116] text-white text-[11px] font-bold tabular-nums px-1.5">
                       {counts.urgentCount}
                     </span>
-                  </button>
-                  <button
+                  </motion.button>
+                  <motion.button
+                    whileHover={{ rotate: 0, scale: 1.02 }}
+                    whileTap={{ scale: 0.97 }}
                     type="button"
-                    onClick={() => setTab('seo')}
-                    className="w-full rotate-2 hover:rotate-0 transition-transform rounded-2xl bg-white/95 text-[#111116] px-4 py-3 flex items-center justify-between shadow-lg"
+                    onClick={() => setTab('feedback')}
+                    className="w-full rotate-2 rounded-2xl bg-white/95 text-[#111116] px-4 py-3 flex items-center justify-between shadow-lg"
                   >
-                    <span className="text-xs font-semibold">SEO files live</span>
-                    <span className="inline-flex h-6 min-w-[26px] items-center justify-center rounded-full bg-[#2563EB] text-white text-[11px] font-bold tabular-nums px-1.5">
-                      6
+                    <span className="text-xs font-semibold">Unread feedback</span>
+                    <span className="inline-flex h-6 min-w-[26px] items-center justify-center rounded-full bg-[#EA580C] text-white text-[11px] font-bold tabular-nums px-1.5">
+                      {unreadFeedbackCount}
                     </span>
-                  </button>
+                  </motion.button>
                 </div>
               </div>
             </div>
@@ -1307,7 +1525,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
             {/* Bottom Row: Active Briefs + Overlapping Statistics Bubbles + Quick Actions */}
             <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
               {/* Active Briefs + Statistics */}
-              <div className="xl:col-span-8 rounded-[28px] bg-[#1C1C24] border border-white/[0.06] p-5 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+              <div className="xl:col-span-8 neu-admin-raised rounded-[28px] p-5 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
                 <div className="lg:col-span-7 space-y-4">
                   <div className="flex items-center justify-between gap-2">
                     <h2 className="font-display text-base font-semibold text-white">
@@ -1323,18 +1541,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
                   </div>
 
                   {briefs.length === 0 ? (
-                    <div className="rounded-2xl bg-[#24242F] border border-white/[0.05] p-6 text-center">
+                    <div className="neu-admin-inset rounded-2xl p-6 text-center">
                       <p className="text-xs text-white/60">
-                        No client briefs submitted yet. New briefs from Start a Project appear here immediately.
+                        No client briefs submitted yet. New briefs from Start a Project appear here in real time.
                       </p>
                       <button
                         type="button"
                         onClick={handleSyncLocalBriefs}
                         disabled={syncingLocal}
-                        className="mt-3 inline-flex h-8 items-center gap-1.5 rounded-full bg-[#2E2E3A] px-3.5 text-xs font-semibold text-white hover:bg-[#3A3A48] transition-colors"
+                        className="neu-admin-btn mt-3 inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-xs font-semibold text-white"
                       >
                         <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>{syncingLocal ? 'Syncing...' : 'Sync local briefs'}</span>
+                        <span>{syncingLocal ? 'Syncing…' : 'Sync local briefs'}</span>
                       </button>
                     </div>
                   ) : (
@@ -1346,7 +1564,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
                             key={b.id}
                             type="button"
                             onClick={() => openBriefDrawer(b)}
-                            className="text-left rounded-2xl bg-[#24242F] hover:bg-[#2B2B38] border border-white/[0.06] p-4 flex flex-col justify-between gap-4 transition-colors"
+                            className="neu-admin-raised-sm neu-admin-raised-hover text-left rounded-2xl p-4 flex flex-col justify-between gap-4"
                           >
                             <div className="flex items-start justify-between gap-2">
                               <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${meta.pillClass}`}>
@@ -1383,7 +1601,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
                   )}
                 </div>
 
-                {/* Proportional Overlapping Bubbles (matching reference Statistics) */}
+                {/* Proportional Overlapping Bubbles */}
                 <div className="lg:col-span-5 flex flex-col">
                   <div className="flex items-center justify-between">
                     <h2 className="font-display text-base font-semibold text-white">
@@ -1393,46 +1611,49 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
                       type="button"
                       onClick={() => setTab('traffic')}
                       aria-label="Open traffic metrics"
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[#2B2B36] text-white/80 hover:text-white transition-colors"
+                      className="neu-admin-btn inline-flex h-8 w-8 items-center justify-center rounded-full text-white/80 hover:text-white"
                     >
                       <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
                   </div>
 
                   <div className="relative flex-1 min-h-[190px] mt-2">
-                    <div
-                      className="absolute left-2 bottom-2 flex h-[126px] w-[126px] flex-col items-center justify-center rounded-full bg-[#E6327C] text-white shadow-xl"
+                    <motion.div
+                      whileHover={{ scale: 1.05 }}
+                      className="absolute left-2 bottom-2 flex h-[126px] w-[126px] flex-col items-center justify-center rounded-full bg-[#E6327C] text-white shadow-[0_14px_30px_rgba(230,50,124,0.34),inset_0_2px_2px_rgba(255,255,255,0.28)]"
                     >
                       <span className="font-display text-2xl font-bold tabular-nums">
                         {bubbles.vPct}%
                       </span>
                       <span className="text-[11px] opacity-90">Views</span>
-                    </div>
+                    </motion.div>
 
-                    <div
-                      className="absolute right-4 top-2 flex h-[86px] w-[86px] flex-col items-center justify-center rounded-full border border-white/15 text-white"
+                    <motion.div
+                      whileHover={{ scale: 1.06 }}
+                      className="neu-admin-raised-sm absolute right-4 top-2 flex h-[86px] w-[86px] flex-col items-center justify-center rounded-full text-white"
                       style={HATCH_BG}
                     >
                       <span className="font-display text-base font-bold tabular-nums">
                         {bubbles.bPct}%
                       </span>
                       <span className="text-[10px] opacity-85">Briefs</span>
-                    </div>
+                    </motion.div>
 
-                    <div
-                      className="absolute right-2 bottom-1 flex h-[96px] w-[96px] flex-col items-center justify-center rounded-full bg-[#3B6BFF] text-white shadow-lg"
+                    <motion.div
+                      whileHover={{ scale: 1.06 }}
+                      className="absolute right-2 bottom-1 flex h-[96px] w-[96px] flex-col items-center justify-center rounded-full bg-[#3B6BFF] text-white shadow-[0_12px_26px_rgba(59,107,255,0.34),inset_0_2px_2px_rgba(255,255,255,0.25)]"
                     >
                       <span className="font-display text-lg font-bold tabular-nums">
                         {bubbles.pPct}%
                       </span>
                       <span className="text-[10px] opacity-90">Projects</span>
-                    </div>
+                    </motion.div>
                   </div>
                 </div>
               </div>
 
-              {/* Quick Actions Panel (real workflow tools, zero fake AI bot) */}
-              <div className="xl:col-span-4 rounded-[28px] bg-[#1C1C24] border border-white/[0.06] p-6 flex flex-col justify-between gap-5">
+              {/* Quick Actions Panel */}
+              <div className="xl:col-span-4 neu-admin-raised rounded-[28px] p-6 flex flex-col justify-between gap-5">
                 <div>
                   <h2 className="font-display text-lg font-semibold text-white">
                     Quick actions
@@ -1442,11 +1663,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
                   </p>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-2 gap-3">
                   <button
                     type="button"
                     onClick={() => openProjectEditor()}
-                    className="flex items-center gap-2 rounded-2xl bg-[#24242F] hover:bg-[#2E2E3B] border border-white/[0.05] px-3.5 py-3 text-xs font-semibold text-white transition-colors"
+                    className="neu-admin-btn flex items-center gap-2 rounded-2xl px-3.5 py-3 text-xs font-semibold text-white"
                   >
                     <FolderPlus className="h-4 w-4 text-[#F59E0B] shrink-0" aria-hidden="true" />
                     <span className="truncate">New project</span>
@@ -1454,7 +1675,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
                   <button
                     type="button"
                     onClick={() => setTab('github')}
-                    className="flex items-center gap-2 rounded-2xl bg-[#24242F] hover:bg-[#2E2E3B] border border-white/[0.05] px-3.5 py-3 text-xs font-semibold text-white transition-colors"
+                    className="neu-admin-btn flex items-center gap-2 rounded-2xl px-3.5 py-3 text-xs font-semibold text-white"
                   >
                     <Github className="h-4 w-4 text-[#A855F7] shrink-0" aria-hidden="true" />
                     <span className="truncate">GitHub repos</span>
@@ -1462,7 +1683,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
                   <button
                     type="button"
                     onClick={handleExportCsv}
-                    className="flex items-center gap-2 rounded-2xl bg-[#24242F] hover:bg-[#2E2E3B] border border-white/[0.05] px-3.5 py-3 text-xs font-semibold text-white transition-colors"
+                    className="neu-admin-btn flex items-center gap-2 rounded-2xl px-3.5 py-3 text-xs font-semibold text-white"
                   >
                     <Download className="h-4 w-4 text-[#22C55E] shrink-0" aria-hidden="true" />
                     <span className="truncate">Export CSV</span>
@@ -1470,21 +1691,21 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
                   <button
                     type="button"
                     onClick={() => setTab('seo')}
-                    className="flex items-center gap-2 rounded-2xl bg-[#24242F] hover:bg-[#2E2E3B] border border-white/[0.05] px-3.5 py-3 text-xs font-semibold text-white transition-colors"
+                    className="neu-admin-btn flex items-center gap-2 rounded-2xl px-3.5 py-3 text-xs font-semibold text-white"
                   >
                     <Settings2 className="h-4 w-4 text-[#4F6BFF] shrink-0" aria-hidden="true" />
                     <span className="truncate">SEO &amp; config</span>
                   </button>
                 </div>
 
-                <div className="flex items-center justify-between gap-2 rounded-2xl bg-[#131318] border border-white/[0.07] px-3.5 py-2.5">
+                <div className="neu-admin-inset-sm flex items-center justify-between gap-2 rounded-2xl px-3.5 py-2.5">
                   <span className="font-mono text-[11px] text-white/65 truncate">
                     {siteSettings.contactEmail}
                   </span>
                   <button
                     type="button"
                     onClick={copyContactEmail}
-                    className="inline-flex items-center gap-1 rounded-full bg-[#2B2B36] px-2.5 py-1 text-[10px] font-semibold text-white hover:bg-[#3A3A4A] transition-colors shrink-0"
+                    className="neu-admin-btn inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-semibold text-white shrink-0"
                   >
                     {copiedEmail ? (
                       <>
@@ -1533,15 +1754,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
                   type="button"
                   onClick={handleSyncLocalBriefs}
                   disabled={syncingLocal}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[#1C1C24] border border-white/[0.1] px-4 text-xs font-semibold text-white/85 hover:text-white transition-colors"
+                  className="neu-admin-btn inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-xs font-semibold text-white/85 hover:text-white"
                 >
                   <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{syncingLocal ? 'Syncing...' : 'Sync local'}</span>
+                  <span>{syncingLocal ? 'Syncing…' : 'Sync local'}</span>
                 </button>
                 <button
                   type="button"
                   onClick={handleExportCsv}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[#2563EB] px-4 text-xs font-semibold text-white hover:bg-[#1D4ED8] transition-colors"
+                  className="neu-admin-btn-primary inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-xs font-semibold text-white"
                 >
                   <Download className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Export CSV</span>
@@ -1549,21 +1770,48 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
               </div>
             </div>
 
+            {queuedCount > 0 && (
+              <div className="neu-admin-inset-sm flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-3 text-xs text-amber-200">
+                <span>
+                  {queuedCount} offline submission{queuedCount === 1 ? '' : 's'} queued in this browser awaiting sync.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void handleFlushOutboxNow()}
+                  disabled={syncingOutbox}
+                  className="neu-admin-btn rounded-full px-3.5 py-1.5 text-[11px] font-semibold text-white"
+                >
+                  {syncingOutbox ? 'Syncing…' : 'Sync now'}
+                </button>
+              </div>
+            )}
+
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-1.5">
+              <div className="neu-admin-inset-sm flex flex-wrap items-center gap-1 rounded-full p-1">
                 {(['all', 'new', 'reviewing', 'in_progress', 'completed', 'archived'] as const).map(
                   (st) => (
                     <button
                       key={st}
                       type="button"
-                      onClick={() => setBriefFilter(st)}
-                      className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                        briefFilter === st
-                          ? 'bg-white text-[#111116]'
-                          : 'bg-[#1C1C24] text-white/60 hover:text-white border border-white/[0.06]'
+                      onClick={() => {
+                        playTick();
+                        setBriefFilter(st);
+                      }}
+                      className={`relative rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                        briefFilter === st ? 'text-[#111116]' : 'text-white/60 hover:text-white'
                       }`}
                     >
-                      {st === 'all' ? `All (${briefs.length})` : STATUS_META[st].label}
+                      {briefFilter === st && (
+                        <motion.span
+                          layoutId="brief-filter-pill"
+                          transition={{ type: 'spring', stiffness: 460, damping: 34 }}
+                          className="absolute inset-0 rounded-full bg-white shadow-md"
+                          aria-hidden="true"
+                        />
+                      )}
+                      <span className="relative z-10">
+                        {st === 'all' ? `All (${briefs.length})` : STATUS_META[st].label}
+                      </span>
                     </button>
                   )
                 )}
@@ -1571,27 +1819,33 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
 
               <button
                 type="button"
-                onClick={() => setBriefSort((s) => (s === 'newest' ? 'oldest' : 'newest'))}
-                className="rounded-full bg-[#1C1C24] border border-white/[0.08] px-3.5 py-1.5 text-xs font-medium text-white/75 hover:text-white"
+                onClick={() => {
+                  playTick();
+                  setBriefSort((s) => (s === 'newest' ? 'oldest' : 'newest'));
+                }}
+                className="neu-admin-btn rounded-full px-3.5 py-1.5 text-xs font-medium text-white/80 hover:text-white"
               >
                 Sort: {briefSort === 'newest' ? 'Newest' : 'Oldest'}
               </button>
             </div>
 
             {filteredBriefs.length === 0 ? (
-              <div className="rounded-[26px] bg-[#1C1C24] border border-white/[0.06] p-10 text-center">
+              <div className="neu-admin-raised rounded-[26px] p-10 text-center">
                 <p className="text-sm text-white/60">No briefs match your current filter.</p>
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-                {filteredBriefs.map((b) => {
+                {filteredBriefs.map((b, idx) => {
                   const meta = STATUS_META[b.status] ?? STATUS_META.new;
                   return (
-                    <button
+                    <motion.button
                       key={b.id}
+                      initial={{ opacity: 0, y: 10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.22, delay: Math.min(idx * 0.03, 0.24), ease: PANEL_EASE }}
                       type="button"
                       onClick={() => openBriefDrawer(b)}
-                      className="text-left rounded-[24px] bg-[#1C1C24] hover:bg-[#23232E] border border-white/[0.06] p-5 flex flex-col justify-between gap-4 transition-colors"
+                      className="neu-admin-raised neu-admin-raised-hover text-left rounded-[24px] p-5 flex flex-col justify-between gap-4"
                     >
                       <div className="flex items-start justify-between gap-2">
                         <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${meta.pillClass}`}>
@@ -1614,13 +1868,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
                       <div className="flex items-center justify-between pt-3 border-t border-white/[0.06] text-xs">
                         <div className="min-w-0">
                           <p className="font-semibold text-white truncate">{b.clientName}</p>
-                          <p className="text-[11px] text-white/45 truncate">{b.budget}</p>
+                          <p className="text-[11px] text-white/45 truncate">
+                            {b.budget}
+                            {b.referenceProject ? ` · Ref: ${b.referenceProject}` : ''}
+                          </p>
                         </div>
                         <span className="text-[11px] font-medium text-[#60A5FA] shrink-0">
                           Inspect →
                         </span>
                       </div>
-                    </button>
+                    </motion.button>
                   );
                 })}
               </div>
@@ -1643,7 +1900,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
               <button
                 type="button"
                 onClick={() => openProjectEditor()}
-                className="inline-flex h-10 items-center gap-2 rounded-full bg-[#2563EB] px-5 text-xs font-semibold text-white hover:bg-[#1D4ED8] transition-colors"
+                className="neu-admin-btn-primary inline-flex h-10 items-center gap-2 rounded-full px-5 text-xs font-semibold text-white"
               >
                 <Plus className="h-4 w-4" aria-hidden="true" />
                 <span>Add cloud project</span>
@@ -1654,22 +1911,24 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
             <div className="space-y-3">
               <div className="flex items-center justify-between">
                 <h3 className="font-display text-base font-semibold text-white">
-                  Cloud-managed projects ({managedProjects.length})
+                  Cloud-managed projects ({filteredManagedProjects.length})
                 </h3>
               </div>
 
-              {managedProjects.length === 0 ? (
-                <div className="rounded-[26px] bg-[#1C1C24] border border-white/[0.06] p-8 text-center">
+              {filteredManagedProjects.length === 0 ? (
+                <div className="neu-admin-raised rounded-[26px] p-8 text-center">
                   <p className="text-sm text-white/60">
-                    No cloud projects yet. Add a new project or import one directly from the GitHub tab.
+                    {searchQuery.trim()
+                      ? 'No cloud projects match your search query.'
+                      : 'No cloud projects yet. Add a new project, convert a client brief, or import from GitHub.'}
                   </p>
                 </div>
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-                  {managedProjects.map((p) => (
+                  {filteredManagedProjects.map((p) => (
                     <div
                       key={p.id}
-                      className="rounded-[24px] bg-[#1C1C24] border border-white/[0.06] p-5 flex flex-col justify-between gap-4"
+                      className="neu-admin-raised neu-admin-raised-hover rounded-[24px] p-5 flex flex-col justify-between gap-4"
                     >
                       <div>
                         <div className="flex items-start justify-between gap-2">
@@ -1713,7 +1972,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
                               target="_blank"
                               rel="noopener noreferrer"
                               aria-label={`Open ${p.name}`}
-                              className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/[0.05] text-white/70 hover:text-white"
+                              className="neu-admin-btn inline-flex h-8 w-8 items-center justify-center rounded-full text-white/70 hover:text-white"
                             >
                               <Globe className="h-3.5 w-3.5" aria-hidden="true" />
                             </a>
@@ -1722,7 +1981,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
                             type="button"
                             onClick={() => openProjectEditor(p)}
                             aria-label={`Edit ${p.name}`}
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/[0.05] text-white/70 hover:text-white"
+                            className="neu-admin-btn inline-flex h-8 w-8 items-center justify-center rounded-full text-white/70 hover:text-white"
                           >
                             <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
                           </button>
@@ -1730,7 +1989,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
                             type="button"
                             onClick={() => handleDeleteProject(p)}
                             aria-label={`Delete ${p.name}`}
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-rose-500/10 text-rose-300 hover:bg-rose-500/20"
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-rose-500/10 text-rose-300 hover:bg-rose-500/20 transition-colors"
                           >
                             <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                           </button>
@@ -1749,7 +2008,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
                   Built-in catalog ({PROJECTS.length} shipped projects)
                 </h3>
               </div>
-              <div className="rounded-[26px] bg-[#1C1C24] border border-white/[0.06] overflow-x-auto">
+              <div className="neu-admin-raised rounded-[26px] overflow-x-auto">
                 <table className="w-full text-left text-xs">
                   <thead>
                     <tr className="border-b border-white/[0.07] text-white/45">
@@ -1779,7 +2038,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
                                 href={proj.liveUrl}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-white/[0.05] text-white/65 hover:text-white"
+                                className="neu-admin-btn inline-flex h-7 w-7 items-center justify-center rounded-full text-white/65 hover:text-white"
                                 aria-label={`Visit ${proj.name}`}
                               >
                                 <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1788,7 +2047,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
                             <button
                               type="button"
                               onClick={() => handleCloneBuiltIn(proj)}
-                              className="rounded-full bg-[#2B2B36] hover:bg-[#2563EB] px-3 py-1 text-[11px] font-semibold text-white transition-colors"
+                              className="neu-admin-btn rounded-full px-3 py-1 text-[11px] font-semibold text-white hover:text-[#93C5FD]"
                             >
                               Clone to cloud
                             </button>
@@ -1832,6 +2091,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
         {tab === 'feedback' && (
           <FeedbackPanel
             items={feedbackItems}
+            searchQuery={searchQuery}
             onUpdate={handleUpdateFeedback}
             onDelete={handleDeleteFeedback}
             isOnline={isOnline}
@@ -1858,7 +2118,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
                 Immutable audit history of project edits, brief updates, GitHub imports, and settings changes.
               </p>
             </div>
-            <div className="rounded-[26px] bg-[#1C1C24] border border-white/[0.06] divide-y divide-white/[0.05]">
+            <div className="neu-admin-raised rounded-[26px] divide-y divide-white/[0.05]">
               {logs.length === 0 ? (
                 <p className="p-8 text-center text-xs text-white/45">
                   No activity recorded yet.
@@ -1887,6 +2147,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
             </div>
           </div>
         )}
+          </motion.div>
+        </AnimatePresence>
       </div>
 
       {/* ═══════════════════════ Brief Detail Drawer ═══════════════════════ */}
@@ -1908,7 +2170,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
               animate={{ x: 0 }}
               exit={{ x: '100%' }}
               transition={{ type: 'spring', stiffness: 420, damping: 38 }}
-              className="relative z-10 h-full w-full max-w-md bg-[#1C1C24] border-l border-white/[0.08] p-6 overflow-y-auto flex flex-col justify-between gap-6"
+              className="neu-admin-raised relative z-10 h-full w-full max-w-md p-6 overflow-y-auto flex flex-col justify-between gap-6"
             >
               <div className="space-y-5">
                 <div className="flex items-start justify-between gap-3">
@@ -1917,24 +2179,32 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
                     <h3 className="mt-1 font-display text-xl font-bold text-white">
                       {activeBrief.projectType}
                     </h3>
+                    {activeBrief.referenceProject && (
+                      <p className="mt-1 text-[11px] text-[#93C5FD]">
+                        Inspired by: {activeBrief.referenceProject}
+                      </p>
+                    )}
                   </div>
                   <button
                     type="button"
                     onClick={() => setActiveBrief(null)}
                     aria-label="Close brief inspector"
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/[0.06] text-white/75 hover:text-white"
+                    className="neu-admin-btn inline-flex h-9 w-9 items-center justify-center rounded-full text-white/75 hover:text-white shrink-0"
                   >
                     <X className="h-4 w-4" aria-hidden="true" />
                   </button>
                 </div>
 
-                <div className="rounded-2xl bg-[#131318] border border-white/[0.06] p-4 space-y-1.5 text-xs">
+                <div className="neu-admin-inset rounded-2xl p-4 space-y-1.5 text-xs">
                   <p className="font-semibold text-white text-sm">{activeBrief.clientName}</p>
-                  <p className="text-white/70">{activeBrief.clientEmail}</p>
-                  {activeBrief.phone && <p className="text-white/60">{activeBrief.phone}</p>}
+                  <p className="text-white/75">{activeBrief.clientEmail}</p>
+                  {activeBrief.phone && <p className="text-white/65">{activeBrief.phone}</p>}
                   {activeBrief.organization && (
                     <p className="text-white/55">{activeBrief.organization}</p>
                   )}
+                  <p className="text-white/55">
+                    Preferred reply: <strong className="text-white/85">{activeBrief.contactMethod}</strong>
+                  </p>
                   <p className="pt-2 text-white/65 border-t border-white/[0.06]">
                     <strong>Timeline:</strong> {activeBrief.timeline} · <strong>Budget:</strong>{' '}
                     {activeBrief.budget}
@@ -1949,7 +2219,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
                 {activeBrief.summary && (
                   <div className="space-y-1.5">
                     <p className="text-xs font-medium text-white/50">Summary</p>
-                    <p className="text-xs leading-relaxed text-white/80 whitespace-pre-wrap">
+                    <p className="text-xs leading-relaxed text-white/85 whitespace-pre-wrap">
                       {activeBrief.summary}
                     </p>
                   </div>
@@ -1961,7 +2231,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
                     <select
                       value={draftStatus}
                       onChange={(e) => setDraftStatus(e.target.value as BriefStatus)}
-                      className="h-9 w-full rounded-xl bg-[#131318] border border-white/[0.1] px-3 text-xs text-white focus:outline-none focus:border-[#2563EB]"
+                      className="neu-admin-inset-sm h-10 w-full rounded-xl px-3 text-xs text-white focus:outline-none focus:ring-1 focus:ring-[#2563EB]"
                     >
                       <option value="new">New</option>
                       <option value="reviewing">Reviewing</option>
@@ -1975,7 +2245,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
                     <select
                       value={draftPriority}
                       onChange={(e) => setDraftPriority(e.target.value as BriefPriority)}
-                      className="h-9 w-full rounded-xl bg-[#131318] border border-white/[0.1] px-3 text-xs text-white focus:outline-none focus:border-[#2563EB]"
+                      className="neu-admin-inset-sm h-10 w-full rounded-xl px-3 text-xs text-white focus:outline-none focus:ring-1 focus:ring-[#2563EB]"
                     >
                       <option value="normal">Normal</option>
                       <option value="high">High</option>
@@ -1991,7 +2261,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
                     value={draftNotes}
                     onChange={(e) => setDraftNotes(e.target.value)}
                     placeholder="Private follow-up notes..."
-                    className="w-full rounded-xl bg-[#131318] border border-white/[0.1] p-3 text-xs text-white focus:outline-none focus:border-[#2563EB] resize-none"
+                    className="neu-admin-inset-sm w-full rounded-xl p-3 text-xs text-white focus:outline-none focus:ring-1 focus:ring-[#2563EB] resize-none"
                   />
                 </label>
               </div>
@@ -2001,24 +2271,43 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
                   type="button"
                   onClick={handleSaveBrief}
                   disabled={savingBrief}
-                  className="w-full h-10 rounded-full bg-[#2563EB] text-xs font-semibold text-white hover:bg-[#1D4ED8] transition-colors disabled:opacity-60"
+                  className="neu-admin-btn-primary w-full h-10 rounded-full text-xs font-semibold text-white disabled:opacity-60"
                 >
-                  {savingBrief ? 'Saving...' : 'Save changes'}
+                  {savingBrief ? 'Saving…' : 'Save changes'}
                 </button>
-                <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleConvertBriefToProject(activeBrief)}
+                  className="neu-admin-btn w-full h-9 inline-flex items-center justify-center gap-1.5 rounded-full text-xs font-semibold text-amber-200 hover:text-white"
+                >
+                  <Rocket className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Convert brief to cloud project</span>
+                </button>
+                <div className="flex flex-wrap items-center gap-2">
                   <a
                     href={`mailto:${activeBrief.clientEmail}?subject=${encodeURIComponent(
                       `Re: Project Brief ${activeBrief.briefCode}`
                     )}`}
-                    className="flex-1 inline-flex h-9 items-center justify-center gap-1.5 rounded-full bg-[#2B2B36] text-xs font-semibold text-white hover:bg-[#363644]"
+                    className="neu-admin-btn flex-1 inline-flex h-9 items-center justify-center gap-1.5 rounded-full text-xs font-semibold text-white"
                   >
                     <Mail className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Reply</span>
+                    <span>Email</span>
                   </a>
+                  {activeBrief.phone && buildWhatsAppUrl(activeBrief.phone, activeBrief.briefCode) && (
+                    <a
+                      href={buildWhatsAppUrl(activeBrief.phone, activeBrief.briefCode)!}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="neu-admin-btn flex-1 inline-flex h-9 items-center justify-center gap-1.5 rounded-full text-xs font-semibold text-emerald-300"
+                    >
+                      <Phone className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>WhatsApp</span>
+                    </a>
+                  )}
                   <button
                     type="button"
                     onClick={() => handleDeleteBrief(activeBrief)}
-                    className="inline-flex h-9 items-center justify-center gap-1.5 rounded-full bg-rose-500/15 px-4 text-xs font-semibold text-rose-300 hover:bg-rose-500/25"
+                    className="inline-flex h-9 items-center justify-center gap-1.5 rounded-full bg-rose-500/15 px-4 text-xs font-semibold text-rose-300 hover:bg-rose-500/25 transition-colors"
                   >
                     <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Delete</span>
@@ -2046,7 +2335,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
               initial={{ opacity: 0, scale: 0.96, y: 12 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.96, y: 12 }}
-              className="relative z-10 w-full max-w-xl rounded-[28px] bg-[#1C1C24] border border-white/[0.1] p-6 space-y-4 max-h-[90vh] overflow-y-auto"
+              className="neu-admin-raised relative z-10 w-full max-w-xl rounded-[28px] p-6 space-y-4 max-h-[90vh] overflow-y-auto"
             >
               <div className="flex items-center justify-between">
                 <h3 className="font-display text-lg font-bold text-white">
@@ -2056,7 +2345,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
                   type="button"
                   onClick={() => setProjectModalOpen(false)}
                   aria-label="Close project editor"
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/[0.06] text-white/75 hover:text-white"
+                  className="neu-admin-btn inline-flex h-8 w-8 items-center justify-center rounded-full text-white/75 hover:text-white"
                 >
                   <X className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -2070,7 +2359,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
                     required
                     value={projForm.name}
                     onChange={(e) => setProjForm({ ...projForm, name: e.target.value })}
-                    className="h-9 w-full rounded-xl bg-[#131318] border border-white/[0.1] px-3 text-xs text-white focus:outline-none focus:border-[#2563EB]"
+                    className="h-9 w-full rounded-xl neu-admin-inset-sm px-3 text-xs text-white focus:outline-none focus:ring-1 focus:ring-[#2563EB]"
                   />
                 </label>
                 <label className="space-y-1">
@@ -2080,7 +2369,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
                     required
                     value={projForm.subtitle}
                     onChange={(e) => setProjForm({ ...projForm, subtitle: e.target.value })}
-                    className="h-9 w-full rounded-xl bg-[#131318] border border-white/[0.1] px-3 text-xs text-white focus:outline-none focus:border-[#2563EB]"
+                    className="h-9 w-full rounded-xl neu-admin-inset-sm px-3 text-xs text-white focus:outline-none focus:ring-1 focus:ring-[#2563EB]"
                   />
                 </label>
                 <label className="space-y-1">
@@ -2093,7 +2382,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
                         category: e.target.value as UpsertProjectInput['category'],
                       })
                     }
-                    className="h-9 w-full rounded-xl bg-[#131318] border border-white/[0.1] px-3 text-xs text-white"
+                    className="h-9 w-full rounded-xl neu-admin-inset-sm focus:outline-none focus:ring-1 focus:ring-[#2563EB] px-3 text-xs text-white"
                   >
                     <option value="Web">Web</option>
                     <option value="Apps">Apps</option>
@@ -2111,7 +2400,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
                         group: e.target.value as UpsertProjectInput['group'],
                       })
                     }
-                    className="h-9 w-full rounded-xl bg-[#131318] border border-white/[0.1] px-3 text-xs text-white"
+                    className="h-9 w-full rounded-xl neu-admin-inset-sm focus:outline-none focus:ring-1 focus:ring-[#2563EB] px-3 text-xs text-white"
                   >
                     <option value="platform">Client &amp; Web Platforms</option>
                     <option value="product">Featured Products</option>
@@ -2127,7 +2416,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
                         status: e.target.value as UpsertProjectInput['status'],
                       })
                     }
-                    className="h-9 w-full rounded-xl bg-[#131318] border border-white/[0.1] px-3 text-xs text-white"
+                    className="h-9 w-full rounded-xl neu-admin-inset-sm focus:outline-none focus:ring-1 focus:ring-[#2563EB] px-3 text-xs text-white"
                   >
                     <option value="Live">Live</option>
                     <option value="Beta">Beta</option>
@@ -2142,7 +2431,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
                     type="text"
                     value={projForm.year}
                     onChange={(e) => setProjForm({ ...projForm, year: e.target.value })}
-                    className="h-9 w-full rounded-xl bg-[#131318] border border-white/[0.1] px-3 text-xs font-mono text-white"
+                    className="h-9 w-full rounded-xl neu-admin-inset-sm focus:outline-none focus:ring-1 focus:ring-[#2563EB] px-3 text-xs font-mono text-white"
                   />
                 </label>
                 <label className="space-y-1 sm:col-span-2">
@@ -2152,7 +2441,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
                     required
                     value={projForm.summary}
                     onChange={(e) => setProjForm({ ...projForm, summary: e.target.value })}
-                    className="w-full rounded-xl bg-[#131318] border border-white/[0.1] p-3 text-xs text-white resize-none focus:outline-none focus:border-[#2563EB]"
+                    className="w-full rounded-xl neu-admin-inset-sm p-3 text-xs text-white resize-none focus:outline-none focus:ring-1 focus:ring-[#2563EB]"
                   />
                 </label>
                 <label className="space-y-1 sm:col-span-2">
@@ -2161,7 +2450,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
                     type="text"
                     value={stackInput}
                     onChange={(e) => setStackInput(e.target.value)}
-                    className="h-9 w-full rounded-xl bg-[#131318] border border-white/[0.1] px-3 text-xs text-white"
+                    className="h-9 w-full rounded-xl neu-admin-inset-sm focus:outline-none focus:ring-1 focus:ring-[#2563EB] px-3 text-xs text-white"
                   />
                 </label>
                 <label className="space-y-1">
@@ -2171,7 +2460,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
                     value={projForm.liveUrl}
                     onChange={(e) => setProjForm({ ...projForm, liveUrl: e.target.value })}
                     placeholder="https://..."
-                    className="h-9 w-full rounded-xl bg-[#131318] border border-white/[0.1] px-3 text-xs text-white"
+                    className="h-9 w-full rounded-xl neu-admin-inset-sm focus:outline-none focus:ring-1 focus:ring-[#2563EB] px-3 text-xs text-white"
                   />
                 </label>
                 <label className="space-y-1">
@@ -2181,7 +2470,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
                     value={projForm.repoUrl ?? ''}
                     onChange={(e) => setProjForm({ ...projForm, repoUrl: e.target.value })}
                     placeholder="https://github.com/..."
-                    className="h-9 w-full rounded-xl bg-[#131318] border border-white/[0.1] px-3 text-xs text-white"
+                    className="h-9 w-full rounded-xl neu-admin-inset-sm focus:outline-none focus:ring-1 focus:ring-[#2563EB] px-3 text-xs text-white"
                   />
                 </label>
               </div>
@@ -2211,14 +2500,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
                 <button
                   type="button"
                   onClick={() => setProjectModalOpen(false)}
-                  className="h-9 rounded-full bg-white/[0.06] px-4 text-xs font-semibold text-white/80 hover:text-white"
+                  className="neu-admin-btn h-9 rounded-full px-4 text-xs font-semibold text-white/80 hover:text-white"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={savingProject}
-                  className="h-9 rounded-full bg-[#2563EB] px-5 text-xs font-semibold text-white hover:bg-[#1D4ED8] disabled:opacity-60"
+                  className="neu-admin-btn-primary h-9 rounded-full px-5 text-xs font-semibold text-white disabled:opacity-60"
                 >
                   {savingProject ? 'Saving...' : editingProject ? 'Save changes' : 'Publish live'}
                 </button>

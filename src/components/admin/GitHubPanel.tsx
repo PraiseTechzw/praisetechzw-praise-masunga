@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { motion } from 'framer-motion';
 import {
   Github,
   RefreshCw,
@@ -108,13 +109,13 @@ export const GitHubPanel: React.FC<GitHubPanelProps> = ({
               onChange={(e) => setUserInput(e.target.value)}
               placeholder="GitHub username"
               aria-label="GitHub username"
-              className="h-9 w-44 rounded-full bg-[#1C1C24] border border-white/[0.1] pl-9 pr-3 text-xs text-white placeholder:text-white/35 focus:outline-none focus:border-[#2563EB]"
+              className="neu-admin-inset-sm h-9 w-44 rounded-full pl-9 pr-3 text-xs text-white placeholder:text-white/35 focus:outline-none focus:ring-1 focus:ring-[#2563EB]"
             />
           </div>
           <button
             type="submit"
             disabled={savingUser || loading}
-            className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[#2563EB] px-4 text-xs font-semibold text-white hover:bg-[#1D4ED8] transition-colors disabled:opacity-60 whitespace-nowrap shrink-0"
+            className="neu-admin-btn-primary inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-xs font-semibold text-white disabled:opacity-60 whitespace-nowrap shrink-0"
           >
             {savingUser ? 'Saving...' : 'Connect'}
           </button>
@@ -122,7 +123,7 @@ export const GitHubPanel: React.FC<GitHubPanelProps> = ({
             type="button"
             onClick={() => onRefresh()}
             disabled={loading}
-            className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[#1C1C24] border border-white/[0.1] px-3.5 text-xs font-semibold text-white/85 hover:text-white transition-colors whitespace-nowrap shrink-0"
+            className="neu-admin-btn inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold text-white/85 hover:text-white whitespace-nowrap shrink-0"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
             <span>Sync</span>
@@ -141,7 +142,7 @@ export const GitHubPanel: React.FC<GitHubPanelProps> = ({
           {[1, 2, 3].map((n) => (
             <div
               key={n}
-              className="h-28 rounded-[24px] bg-[#1C1C24] border border-white/[0.06] animate-pulse"
+              className="neu-admin-raised h-28 rounded-[24px] animate-pulse"
             />
           ))}
         </div>
@@ -149,7 +150,7 @@ export const GitHubPanel: React.FC<GitHubPanelProps> = ({
         <>
           {/* Profile header + language breakdown */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-            <div className="lg:col-span-7 rounded-[26px] bg-[#1C1C24] border border-white/[0.06] p-6 flex flex-col justify-between gap-5">
+            <div className="lg:col-span-7 neu-admin-raised rounded-[26px] p-6 flex flex-col justify-between gap-5">
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div className="flex items-center gap-4">
                   <img
@@ -172,7 +173,7 @@ export const GitHubPanel: React.FC<GitHubPanelProps> = ({
                   href={snapshot.profile.html_url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[#2B2B36] px-4 text-xs font-semibold text-white hover:bg-[#343442] transition-colors whitespace-nowrap shrink-0"
+                  className="neu-admin-btn inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-xs font-semibold text-white whitespace-nowrap shrink-0"
                 >
                   <span>Open GitHub</span>
                   <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
@@ -199,7 +200,7 @@ export const GitHubPanel: React.FC<GitHubPanelProps> = ({
               </div>
             </div>
 
-            <div className="lg:col-span-5 rounded-[26px] bg-[#1C1C24] border border-white/[0.06] p-6">
+            <div className="lg:col-span-5 neu-admin-raised rounded-[26px] p-6">
               <h3 className="font-display text-base font-semibold text-white mb-4">
                 Top languages
               </h3>
@@ -215,11 +216,13 @@ export const GitHubPanel: React.FC<GitHubPanelProps> = ({
                           {lang.count} repos · {lang.pct}%
                         </span>
                       </div>
-                      <div className="h-2 rounded-full bg-white/[0.06] overflow-hidden">
-                        <div
+                      <div className="neu-admin-inset-sm h-2 rounded-full overflow-hidden">
+                        <motion.div
+                          initial={{ width: 0 }}
+                          animate={{ width: `${Math.max(8, lang.pct)}%` }}
+                          transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
                           className="h-full rounded-full"
                           style={{
-                            width: `${Math.max(8, lang.pct)}%`,
                             backgroundColor: LANG_COLORS[lang.name] ?? '#4F6BFF',
                           }}
                         />
@@ -244,7 +247,7 @@ export const GitHubPanel: React.FC<GitHubPanelProps> = ({
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search repositories..."
                 aria-label="Search GitHub repositories"
-                className="h-9 w-full rounded-full bg-[#1C1C24] border border-white/[0.08] pl-9 pr-4 text-xs text-white placeholder:text-white/40 focus:outline-none focus:border-[#2563EB]"
+                className="neu-admin-inset-sm h-9 w-full rounded-full pl-9 pr-4 text-xs text-white placeholder:text-white/40 focus:outline-none focus:ring-1 focus:ring-[#2563EB]"
               />
             </div>
 
@@ -252,10 +255,10 @@ export const GitHubPanel: React.FC<GitHubPanelProps> = ({
               <button
                 type="button"
                 onClick={() => setLangFilter('all')}
-                className={`rounded-full px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                className={`rounded-full px-3 py-1.5 text-xs font-medium transition-all whitespace-nowrap shrink-0 ${
                   langFilter === 'all'
-                    ? 'bg-white text-[#111116]'
-                    : 'bg-[#1C1C24] text-white/60 hover:text-white border border-white/[0.06]'
+                    ? 'bg-white text-[#111116] shadow-md'
+                    : 'neu-admin-btn text-white/65 hover:text-white'
                 }`}
               >
                 All ({snapshot.repos.length})
@@ -265,10 +268,10 @@ export const GitHubPanel: React.FC<GitHubPanelProps> = ({
                   key={lang}
                   type="button"
                   onClick={() => setLangFilter(lang)}
-                  className={`rounded-full px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                  className={`rounded-full px-3 py-1.5 text-xs font-medium transition-all whitespace-nowrap shrink-0 ${
                     langFilter === lang
-                      ? 'bg-white text-[#111116]'
-                      : 'bg-[#1C1C24] text-white/60 hover:text-white border border-white/[0.06]'
+                      ? 'bg-white text-[#111116] shadow-md'
+                      : 'neu-admin-btn text-white/65 hover:text-white'
                   }`}
                 >
                   {lang}
@@ -279,12 +282,15 @@ export const GitHubPanel: React.FC<GitHubPanelProps> = ({
 
           {/* Repository cards */}
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-            {filteredRepos.map((repo) => {
+            {filteredRepos.map((repo, idx) => {
               const alreadyAdded = importedRepoUrls.has(repo.html_url.toLowerCase());
               return (
-                <div
+                <motion.div
                   key={repo.id}
-                  className="rounded-[24px] bg-[#1C1C24] border border-white/[0.06] p-5 flex flex-col justify-between gap-4 hover:border-white/[0.14] transition-colors"
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.22, delay: Math.min(idx * 0.025, 0.2) }}
+                  className="neu-admin-raised neu-admin-raised-hover rounded-[24px] p-5 flex flex-col justify-between gap-4"
                 >
                   <div>
                     <div className="flex items-start justify-between gap-2">
@@ -334,10 +340,10 @@ export const GitHubPanel: React.FC<GitHubPanelProps> = ({
                       <button
                         type="button"
                         onClick={() => onImportRepo(repo)}
-                        className={`flex-1 inline-flex h-8 items-center justify-center gap-1.5 rounded-full text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                        className={`flex-1 inline-flex h-8 items-center justify-center gap-1.5 rounded-full text-xs font-semibold transition-all whitespace-nowrap shrink-0 ${
                           alreadyAdded
                             ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-400/25'
-                            : 'bg-[#2B2B36] text-white hover:bg-[#2563EB]'
+                            : 'neu-admin-btn text-white hover:text-[#93C5FD]'
                         }`}
                       >
                         {alreadyAdded ? (
@@ -357,13 +363,13 @@ export const GitHubPanel: React.FC<GitHubPanelProps> = ({
                         target="_blank"
                         rel="noopener noreferrer"
                         aria-label={`Open ${repo.name} on GitHub`}
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/[0.05] text-white/65 hover:text-white hover:bg-white/[0.1] transition-colors shrink-0"
+                        className="neu-admin-btn inline-flex h-8 w-8 items-center justify-center rounded-full text-white/65 hover:text-white shrink-0"
                       >
                         <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                       </a>
                     </div>
                   </div>
-                </div>
+                </motion.div>
               );
             })}
           </div>

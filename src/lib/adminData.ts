@@ -4,6 +4,7 @@ import {
   getDoc,
   getDocs,
   limit,
+  onSnapshot,
   orderBy,
   query,
   serverTimestamp,
@@ -225,48 +226,68 @@ export async function logAdminActivity(
   }
 }
 
+function mapBriefDoc(d: { id: string; data: () => Record<string, unknown> }): CloudProjectBrief {
+  const data = d.data();
+  return {
+    id: d.id,
+    briefCode: String(data.briefCode ?? ''),
+    projectType: String(data.projectType ?? ''),
+    features: Array.isArray(data.features) ? data.features.map(String) : [],
+    timeline: String(data.timeline ?? ''),
+    budget: String(data.budget ?? ''),
+    referenceProject: String(data.referenceProject ?? ''),
+    summary: String(data.summary ?? ''),
+    clientName: String(data.clientName ?? ''),
+    clientEmail: String(data.clientEmail ?? ''),
+    organization: String(data.organization ?? ''),
+    phone: String(data.phone ?? ''),
+    contactMethod: (
+      data.contactMethod === 'WhatsApp / Phone' || data.contactMethod === 'Either'
+        ? data.contactMethod
+        : 'Email'
+    ) as CloudProjectBrief['contactMethod'],
+    status: (data.status as BriefStatus) || 'new',
+    priority: (data.priority as BriefPriority) || 'normal',
+    adminNotes: String(data.adminNotes ?? ''),
+    createdAtMs: toMs(data.createdAt),
+    updatedAtMs: toMs(data.updatedAt),
+  };
+}
+
 export async function fetchBriefs(): Promise<CloudProjectBrief[]> {
   const path = 'projectBriefs';
   try {
     const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(60));
     const snap = await getDocs(q);
-    const items = snap.docs.map((d) => {
-      const data = d.data();
-      return {
-        id: d.id,
-        briefCode: String(data.briefCode ?? ''),
-        projectType: String(data.projectType ?? ''),
-        features: Array.isArray(data.features) ? data.features.map(String) : [],
-        timeline: String(data.timeline ?? ''),
-        budget: String(data.budget ?? ''),
-        referenceProject: String(data.referenceProject ?? ''),
-        summary: String(data.summary ?? ''),
-        clientName: String(data.clientName ?? ''),
-        clientEmail: String(data.clientEmail ?? ''),
-        organization: String(data.organization ?? ''),
-        phone: String(data.phone ?? ''),
-        contactMethod: (
-          data.contactMethod === 'WhatsApp / Phone' || data.contactMethod === 'Either'
-            ? data.contactMethod
-            : 'Email'
-        ) as CloudProjectBrief['contactMethod'],
-        status: (data.status as BriefStatus) || 'new',
-        priority: (data.priority as BriefPriority) || 'normal',
-        adminNotes: String(data.adminNotes ?? ''),
-        createdAtMs: toMs(data.createdAt),
-        updatedAtMs: toMs(data.updatedAt),
-      };
-    });
+    const items = snap.docs.map((d) => mapBriefDoc(d));
     writeCache('admin:briefs', items);
     return items;
   } catch (error) {
     const cached = readCache<CloudProjectBrief[]>('admin:briefs');
-    if (cached && typeof navigator !== 'undefined' && !navigator.onLine) {
-      return cached.data;
-    }
     if (cached) return cached.data;
     handleFirestoreError(error, OperationType.LIST, path);
   }
+}
+
+export function subscribeBriefs(
+  onData: (items: CloudProjectBrief[], fromCache: boolean) => void,
+  onError?: (err: unknown) => void
+): () => void {
+  const path = 'projectBriefs';
+  const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(60));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items = snap.docs.map((d) => mapBriefDoc(d));
+      writeCache('admin:briefs', items);
+      onData(items, snap.metadata.fromCache);
+    },
+    (error) => {
+      const cached = readCache<CloudProjectBrief[]>('admin:briefs');
+      if (cached) onData(cached.data, true);
+      onError?.(error);
+    }
+  );
 }
 
 export async function updateBriefAdminFields(
@@ -727,27 +748,29 @@ export async function submitUserFeedbackToFirestore(input: SubmitFeedbackInput):
   }
 }
 
+function mapFeedbackDoc(d: { id: string; data: () => Record<string, unknown> }): UserFeedbackRecord {
+  const data = d.data();
+  const s = Number(data.sentiment ?? 3);
+  return {
+    id: d.id,
+    category: (data.category as FeedbackCategory) || 'other',
+    sentiment: (Math.min(5, Math.max(1, Math.round(s))) as 1 | 2 | 3 | 4 | 5) || 3,
+    message: String(data.message ?? ''),
+    contactEmail: String(data.contactEmail ?? ''),
+    pageContext: String(data.pageContext ?? ''),
+    status: (data.status as FeedbackStatus) || 'new',
+    adminNotes: String(data.adminNotes ?? ''),
+    createdAtMs: toMs(data.createdAt),
+    updatedAtMs: toMs(data.updatedAt),
+  };
+}
+
 export async function fetchUserFeedback(): Promise<UserFeedbackRecord[]> {
   const path = 'userFeedback';
   try {
     const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(80));
     const snap = await getDocs(q);
-    const items = snap.docs.map((d) => {
-      const data = d.data();
-      const s = Number(data.sentiment ?? 3);
-      return {
-        id: d.id,
-        category: (data.category as FeedbackCategory) || 'other',
-        sentiment: (Math.min(5, Math.max(1, Math.round(s))) as 1 | 2 | 3 | 4 | 5) || 3,
-        message: String(data.message ?? ''),
-        contactEmail: String(data.contactEmail ?? ''),
-        pageContext: String(data.pageContext ?? ''),
-        status: (data.status as FeedbackStatus) || 'new',
-        adminNotes: String(data.adminNotes ?? ''),
-        createdAtMs: toMs(data.createdAt),
-        updatedAtMs: toMs(data.updatedAt),
-      };
-    });
+    const items = snap.docs.map((d) => mapFeedbackDoc(d));
     writeCache('admin:feedback', items);
     return items;
   } catch (error) {
@@ -755,6 +778,27 @@ export async function fetchUserFeedback(): Promise<UserFeedbackRecord[]> {
     if (cached) return cached.data;
     handleFirestoreError(error, OperationType.LIST, path);
   }
+}
+
+export function subscribeUserFeedback(
+  onData: (items: UserFeedbackRecord[], fromCache: boolean) => void,
+  onError?: (err: unknown) => void
+): () => void {
+  const path = 'userFeedback';
+  const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(80));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items = snap.docs.map((d) => mapFeedbackDoc(d));
+      writeCache('admin:feedback', items);
+      onData(items, snap.metadata.fromCache);
+    },
+    (error) => {
+      const cached = readCache<UserFeedbackRecord[]>('admin:feedback');
+      if (cached) onData(cached.data, true);
+      onError?.(error);
+    }
+  );
 }
 
 export async function updateFeedbackAdminFields(

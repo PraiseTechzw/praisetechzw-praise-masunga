@@ -1,4 +1,5 @@
 import React, { useMemo } from 'react';
+import { motion } from 'framer-motion';
 import {
   ResponsiveContainer,
   AreaChart,
@@ -202,24 +203,34 @@ export const TrafficPanel: React.FC<TrafficPanelProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1 rounded-full bg-[#1C1C24] p-1 border border-white/[0.06]">
+          <div className="neu-admin-inset-sm flex items-center gap-1 rounded-full p-1">
             {(['7d', '30d', '12m'] as const).map((r) => (
               <button
                 key={r}
                 type="button"
                 onClick={() => onChangeRange(r)}
-                className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                  range === r ? 'bg-[#2B2B36] text-white' : 'text-white/55 hover:text-white'
+                className={`relative rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                  range === r ? 'text-white' : 'text-white/55 hover:text-white'
                 }`}
               >
-                {r === '12m' ? '12 months' : r === '30d' ? '30 days' : '7 days'}
+                {range === r && (
+                  <motion.span
+                    layoutId="traffic-range-pill"
+                    transition={{ type: 'spring', stiffness: 460, damping: 34 }}
+                    className="neu-admin-raised-sm absolute inset-0 rounded-full"
+                    aria-hidden="true"
+                  />
+                )}
+                <span className="relative z-10">
+                  {r === '12m' ? '12 months' : r === '30d' ? '30 days' : '7 days'}
+                </span>
               </button>
             ))}
           </div>
           <button
             type="button"
             onClick={onRefresh}
-            className="inline-flex h-9 items-center gap-2 rounded-full bg-[#1C1C24] border border-white/[0.08] px-4 text-xs font-semibold text-white/85 hover:text-white hover:border-white/20 transition-colors whitespace-nowrap shrink-0"
+            className="neu-admin-btn inline-flex h-9 items-center gap-2 rounded-full px-4 text-xs font-semibold text-white/85 hover:text-white whitespace-nowrap shrink-0"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
             <span>Refresh</span>
@@ -240,10 +251,13 @@ export const TrafficPanel: React.FC<TrafficPanelProps> = ({
           { label: 'Project views', value: metrics.projectOpens, sub: `${metrics.skillOpens} skill tree opens`, Icon: FolderOpen, color: 'text-[#A855F7]' },
           { label: 'CV views', value: metrics.cvOpens, sub: `${metrics.briefOpens} brief starts`, Icon: FileText, color: 'text-[#E6327C]' },
           { label: 'Brief conversion', value: `${metrics.conversion}%`, sub: `${metrics.briefSubmits} submitted`, Icon: TrendingUp, color: 'text-[#22C55E]' },
-        ].map((card) => (
-          <div
+        ].map((card, idx) => (
+          <motion.div
             key={card.label}
-            className="rounded-[24px] bg-[#1C1C24] border border-white/[0.06] p-5"
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.24, delay: idx * 0.04 }}
+            className="neu-admin-raised neu-admin-raised-hover rounded-[24px] p-5"
           >
             <div className="flex items-center justify-between">
               <span className="text-xs font-medium text-white/55">{card.label}</span>
@@ -253,13 +267,13 @@ export const TrafficPanel: React.FC<TrafficPanelProps> = ({
               {card.value}
             </p>
             <p className="mt-1 text-xs text-white/45 tabular-nums">{card.sub}</p>
-          </div>
+          </motion.div>
         ))}
       </div>
 
       {/* Main chart + funnel */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
-        <div className="xl:col-span-8 rounded-[26px] bg-[#1C1C24] border border-white/[0.06] p-5 sm:p-6">
+        <div className="xl:col-span-8 neu-admin-raised rounded-[26px] p-5 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
             <div>
               <h3 className="font-display text-base font-semibold text-white">
@@ -336,7 +350,7 @@ export const TrafficPanel: React.FC<TrafficPanelProps> = ({
           </div>
         </div>
 
-        <div className="xl:col-span-4 rounded-[26px] bg-[#1C1C24] border border-white/[0.06] p-5 sm:p-6">
+        <div className="xl:col-span-4 neu-admin-raised rounded-[26px] p-5 sm:p-6">
           <h3 className="font-display text-base font-semibold text-white">Conversion funnel</h3>
           <p className="text-xs text-white/50 mt-0.5 mb-5">
             From landing on your portfolio to sending a brief.
@@ -351,13 +365,13 @@ export const TrafficPanel: React.FC<TrafficPanelProps> = ({
                     {step.value}
                   </span>
                 </div>
-                <div className="h-2.5 w-full rounded-full bg-white/[0.06] overflow-hidden">
-                  <div
-                    className="h-full rounded-full transition-all duration-300"
-                    style={{
-                      width: `${step.value > 0 ? Math.max(8, step.pct) : 0}%`,
-                      backgroundColor: step.color,
-                    }}
+                <div className="neu-admin-inset-sm h-2.5 w-full rounded-full overflow-hidden">
+                  <motion.div
+                    initial={{ width: 0 }}
+                    animate={{ width: `${step.value > 0 ? Math.max(8, step.pct) : 0}%` }}
+                    transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+                    className="h-full rounded-full"
+                    style={{ backgroundColor: step.color }}
                   />
                 </div>
               </div>
@@ -368,7 +382,7 @@ export const TrafficPanel: React.FC<TrafficPanelProps> = ({
 
       {/* Sources, Devices, Top Projects */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        <div className="rounded-[26px] bg-[#1C1C24] border border-white/[0.06] p-5 sm:p-6">
+        <div className="neu-admin-raised rounded-[26px] p-5 sm:p-6">
           <div className="flex items-center gap-2 mb-4">
             <Globe className="h-4 w-4 text-[#4F6BFF]" aria-hidden="true" />
             <h3 className="font-display text-base font-semibold text-white">Traffic sources</h3>
@@ -410,7 +424,7 @@ export const TrafficPanel: React.FC<TrafficPanelProps> = ({
           )}
         </div>
 
-        <div className="rounded-[26px] bg-[#1C1C24] border border-white/[0.06] p-5 sm:p-6">
+        <div className="neu-admin-raised rounded-[26px] p-5 sm:p-6">
           <h3 className="font-display text-base font-semibold text-white mb-4">Devices</h3>
           <div className="space-y-4">
             {deviceData.map((d) => (
@@ -424,13 +438,13 @@ export const TrafficPanel: React.FC<TrafficPanelProps> = ({
                     {d.count} ({d.pct}%)
                   </span>
                 </div>
-                <div className="h-2.5 w-full rounded-full bg-white/[0.06] overflow-hidden">
-                  <div
+                <div className="neu-admin-inset-sm h-2.5 w-full rounded-full overflow-hidden">
+                  <motion.div
+                    initial={{ width: 0 }}
+                    animate={{ width: `${d.count > 0 ? Math.max(6, d.pct) : 0}%` }}
+                    transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
                     className="h-full rounded-full"
-                    style={{
-                      width: `${d.count > 0 ? Math.max(6, d.pct) : 0}%`,
-                      backgroundColor: d.color,
-                    }}
+                    style={{ backgroundColor: d.color }}
                   />
                 </div>
               </div>
@@ -438,7 +452,7 @@ export const TrafficPanel: React.FC<TrafficPanelProps> = ({
           </div>
         </div>
 
-        <div className="rounded-[26px] bg-[#1C1C24] border border-white/[0.06] p-5 sm:p-6">
+        <div className="neu-admin-raised rounded-[26px] p-5 sm:p-6">
           <h3 className="font-display text-base font-semibold text-white mb-4">
             Most viewed projects
           </h3>
@@ -456,10 +470,12 @@ export const TrafficPanel: React.FC<TrafficPanelProps> = ({
                       {p.views}
                     </span>
                   </div>
-                  <div className="h-1.5 rounded-full bg-white/[0.06] overflow-hidden">
-                    <div
+                  <div className="neu-admin-inset-sm h-2 rounded-full overflow-hidden">
+                    <motion.div
+                      initial={{ width: 0 }}
+                      animate={{ width: `${Math.max(10, p.pct)}%` }}
+                      transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
                       className="h-full rounded-full bg-[#2563EB]"
-                      style={{ width: `${Math.max(10, p.pct)}%` }}
                     />
                   </div>
                 </div>
@@ -470,7 +486,7 @@ export const TrafficPanel: React.FC<TrafficPanelProps> = ({
       </div>
 
       {/* Recent anonymous events table */}
-      <div className="rounded-[26px] bg-[#1C1C24] border border-white/[0.06] p-5 sm:p-6">
+      <div className="neu-admin-raised rounded-[26px] p-5 sm:p-6">
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-2">
             <Clock className="h-4 w-4 text-white/50" aria-hidden="true" />

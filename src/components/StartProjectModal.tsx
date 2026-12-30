@@ -45,11 +45,15 @@ export interface SavedProjectBrief {
   organization: string;
   phone: string;
   contactMethod: 'Email' | 'WhatsApp / Phone' | 'Either';
+  syncedToCloud?: boolean;
 }
 
 interface StartProjectModalProps {
   open: boolean;
   referenceProject?: string | null;
+  contactEmail?: string;
+  availabilityText?: string;
+  acceptingProjects?: boolean;
   onClose: () => void;
   onBriefSaved?: (info: { briefCode: string; queuedOffline: boolean }) => void;
 }
@@ -163,6 +167,9 @@ function formatBriefText(brief: SavedProjectBrief): string {
 export const StartProjectModal: React.FC<StartProjectModalProps> = ({
   open,
   referenceProject,
+  contactEmail = CONTACT_EMAIL,
+  availabilityText,
+  acceptingProjects = true,
   onClose,
   onBriefSaved,
 }) => {
@@ -170,6 +177,7 @@ export const StartProjectModal: React.FC<StartProjectModalProps> = ({
   const [viewMode, setViewMode] = useState<'form' | 'submitted' | 'history'>('form');
   const [savedBriefs, setSavedBriefs] = useState<SavedProjectBrief[]>(() => loadSavedBriefs());
   const [latestBrief, setLatestBrief] = useState<SavedProjectBrief | null>(null);
+  const [deliveryState, setDeliveryState] = useState<'idle' | 'sending' | 'delivered' | 'queued'>('idle');
 
   const [projectType, setProjectType] = useState<string>(PROJECT_TYPES[0].label);
   const [refTag, setRefTag] = useState<string>('');
@@ -273,6 +281,7 @@ export const StartProjectModal: React.FC<StartProjectModalProps> = ({
       organization: organization.trim(),
       phone: phone.trim(),
       contactMethod,
+      syncedToCloud: false,
     };
 
     const nextBriefs = [brief, ...savedBriefs].slice(0, 10);
@@ -297,16 +306,35 @@ export const StartProjectModal: React.FC<StartProjectModalProps> = ({
       phone: brief.phone,
       contactMethod: brief.contactMethod,
     };
+
+    const markSynced = () => {
+      setDeliveryState('delivered');
+      setLatestBrief((curr) => (curr && curr.id === brief.id ? { ...curr, syncedToCloud: true } : curr));
+      setSavedBriefs((prev) => {
+        const updated = prev.map((b) => (b.id === brief.id ? { ...b, syncedToCloud: true } : b));
+        try {
+          window.localStorage.setItem(BRIEFS_STORAGE_KEY, JSON.stringify(updated));
+        } catch {
+          // Ignore storage quota issues
+        }
+        return updated;
+      });
+    };
+
     // Persist directly to Firestore, or queue offline for automatic sync when reconnected
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      setDeliveryState('queued');
       enqueueOfflineItem({ kind: 'brief', payload: briefPayload });
       onBriefSaved?.({ briefCode: brief.id, queuedOffline: true });
     } else {
+      setDeliveryState('sending');
       submitProjectBriefToFirestore(briefPayload)
         .then(() => {
+          markSynced();
           onBriefSaved?.({ briefCode: brief.id, queuedOffline: false });
         })
         .catch(() => {
+          setDeliveryState('queued');
           enqueueOfflineItem({ kind: 'brief', payload: briefPayload });
           onBriefSaved?.({ briefCode: brief.id, queuedOffline: true });
         });
@@ -354,14 +382,16 @@ export const StartProjectModal: React.FC<StartProjectModalProps> = ({
     }
   };
 
+  const resolvedEmail = contactEmail.trim() || CONTACT_EMAIL;
+
   const mailtoUrl = useMemo(() => {
-    if (!latestBrief) return `mailto:${CONTACT_EMAIL}`;
+    if (!latestBrief) return `mailto:${resolvedEmail}`;
     const subject = encodeURIComponent(
       `New Project Brief [${latestBrief.id}] — ${latestBrief.projectType}`
     );
     const body = encodeURIComponent(formatBriefText(latestBrief));
-    return `mailto:${CONTACT_EMAIL}?subject=${subject}&body=${body}`;
-  }, [latestBrief]);
+    return `mailto:${resolvedEmail}?subject=${subject}&body=${body}`;
+  }, [latestBrief, resolvedEmail]);
 
   const progressPct = viewMode === 'submitted' ? 100 : (step / 3) * 100;
 
@@ -408,6 +438,11 @@ export const StartProjectModal: React.FC<StartProjectModalProps> = ({
                     ? 'Saved Project Briefs'
                     : 'Start Your Project'}
                 </h2>
+                {viewMode === 'form' && availabilityText && (
+                  <p className="mt-0.5 text-[11px] font-medium text-[var(--ink-muted)] truncate">
+                    {acceptingProjects ? availabilityText : `${availabilityText} · Responses may take slightly longer`}
+                  </p>
+                )}
               </div>
 
               <div className="flex items-center gap-2 shrink-0">
@@ -906,18 +941,33 @@ export const StartProjectModal: React.FC<StartProjectModalProps> = ({
                   transition={{ duration: 0.25 }}
                   className="space-y-5"
                 >
-                  <div className="flex items-start gap-3.5 rounded-2xl border border-emerald-500/30 bg-emerald-500/[0.08] p-4">
+                  <div
+                    className={`flex items-start gap-3.5 rounded-2xl border p-4 transition-colors ${
+                      deliveryState === 'queued'
+                        ? 'border-amber-500/35 bg-amber-500/[0.08]'
+                        : 'border-emerald-500/30 bg-emerald-500/[0.08]'
+                    }`}
+                  >
                     <CheckCircle2
-                      className="mt-0.5 h-6 w-6 shrink-0 text-emerald-500"
+                      className={`mt-0.5 h-6 w-6 shrink-0 ${
+                        deliveryState === 'queued' ? 'text-amber-500' : 'text-emerald-500'
+                      }`}
                       aria-hidden="true"
                     />
                     <div>
                       <p className="font-display text-base font-extrabold text-[var(--ink-primary)]">
-                        Digital brief created — Ref {latestBrief.id}
+                        {deliveryState === 'sending'
+                          ? `Sending brief ${latestBrief.id}…`
+                          : deliveryState === 'queued'
+                            ? `Saved offline — Ref ${latestBrief.id}`
+                            : `Delivered to PraiseTechzw — Ref ${latestBrief.id}`}
                       </p>
                       <p className="mt-1 text-xs sm:text-sm leading-relaxed text-[var(--ink-secondary)]">
-                        Saved in this browser so you never lose it. Send it straight to Praise
-                        by email below, or copy/download a copy to share anywhere.
+                        {deliveryState === 'sending'
+                          ? 'Connecting to the PraiseTechzw Admin Dashboard and keeping a local backup in this browser.'
+                          : deliveryState === 'queued'
+                            ? 'Your connection appears offline — this brief is safely queued in your browser and will deliver straight to the Admin Dashboard automatically once you reconnect.'
+                            : 'Your brief is now live inside the PraiseTechzw Admin Dashboard and backed up locally in this browser. You can also send a direct email copy below.'}
                       </p>
                     </div>
                   </div>
@@ -1042,6 +1092,7 @@ export const StartProjectModal: React.FC<StartProjectModalProps> = ({
                           onClick={() => {
                             playOpen();
                             setLatestBrief(brief);
+                            setDeliveryState(brief.syncedToCloud ? 'delivered' : 'idle');
                             setViewMode('submitted');
                           }}
                           className="inline-flex items-center gap-1 rounded-full bg-[#6D28D9] px-3 py-1 text-[11px] font-semibold text-white"

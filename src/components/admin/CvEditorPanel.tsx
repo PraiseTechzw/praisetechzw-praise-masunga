@@ -152,7 +152,7 @@ export const CvEditorPanel: React.FC<CvEditorPanelProps> = ({
               setLanguagesText(DEFAULT_CV_CONFIG.languages.join(', '));
               setCertsText(DEFAULT_CV_CONFIG.certifications.join('\n'));
             }}
-            className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[#1C1C24] border border-white/[0.1] px-4 text-xs font-semibold text-white/75 hover:text-white transition-colors"
+            className="neu-admin-btn inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-xs font-semibold text-white/75 hover:text-white"
           >
             <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Reset defaults</span>
@@ -160,7 +160,7 @@ export const CvEditorPanel: React.FC<CvEditorPanelProps> = ({
           <button
             type="submit"
             disabled={saving}
-            className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[#2563EB] px-5 text-xs font-semibold text-white hover:bg-[#1D4ED8] transition-colors disabled:opacity-60"
+            className="neu-admin-btn-primary inline-flex h-9 items-center gap-1.5 rounded-full px-5 text-xs font-semibold text-white disabled:opacity-60"
           >
             <Save className="h-3.5 w-3.5" aria-hidden="true" />
             <span>{saving ? 'Saving CV...' : 'Save live CV'}</span>
@@ -172,7 +172,7 @@ export const CvEditorPanel: React.FC<CvEditorPanelProps> = ({
         {/* Left: Editing sections */}
         <div className="xl:col-span-8 space-y-5">
           {/* Identity */}
-          <section className="rounded-[26px] bg-[#1C1C24] border border-white/[0.06] p-6 space-y-4">
+          <section className="neu-admin-raised rounded-[26px] p-6 space-y-4">
             <div className="flex items-center gap-2">
               <User className="h-4 w-4 text-[#4F6BFF]" aria-hidden="true" />
               <h3 className="font-display text-base font-semibold text-white">
@@ -186,7 +186,7 @@ export const CvEditorPanel: React.FC<CvEditorPanelProps> = ({
                   type="text"
                   value={draft.fullName}
                   onChange={(e) => setDraft({ ...draft, fullName: e.target.value })}
-                  className="h-10 w-full rounded-xl bg-[#131318] border border-white/[0.08] px-3.5 text-xs text-white focus:outline-none focus:border-[#2563EB]"
+                  className="h-10 w-full rounded-xl neu-admin-inset-sm px-3.5 text-xs text-white focus:outline-none focus:border-[#2563EB]"
                 />
               </label>
               <label className="space-y-1">
@@ -195,7 +195,7 @@ export const CvEditorPanel: React.FC<CvEditorPanelProps> = ({
                   type="text"
                   value={draft.brandName}
                   onChange={(e) => setDraft({ ...draft, brandName: e.target.value })}
-                  className="h-10 w-full rounded-xl bg-[#131318] border border-white/[0.08] px-3.5 text-xs text-white focus:outline-none focus:border-[#2563EB]"
+                  className="h-10 w-full rounded-xl neu-admin-inset-sm px-3.5 text-xs text-white focus:outline-none focus:border-[#2563EB]"
                 />
               </label>
               <label className="space-y-1 sm:col-span-2">
@@ -204,7 +204,7 @@ export const CvEditorPanel: React.FC<CvEditorPanelProps> = ({
                   type="text"
                   value={draft.headline}
                   onChange={(e) => setDraft({ ...draft, headline: e.target.value })}
-                  className="h-10 w-full rounded-xl bg-[#131318] border border-white/[0.08] px-3.5 text-xs text-white focus:outline-none focus:border-[#2563EB]"
+                  className="h-10 w-full rounded-xl neu-admin-inset-sm px-3.5 text-xs text-white focus:outline-none focus:border-[#2563EB]"
                 />
               </label>
               <label className="space-y-1">
@@ -213,7 +213,7 @@ export const CvEditorPanel: React.FC<CvEditorPanelProps> = ({
                   type="text"
                   value={draft.location}
                   onChange={(e) => setDraft({ ...draft, location: e.target.value })}
-                  className="h-10 w-full rounded-xl bg-[#131318] border border-white/[0.08] px-3.5 text-xs text-white focus:outline-none focus:border-[#2563EB]"
+                  className="h-10 w-full rounded-xl neu-admin-inset-sm px-3.5 text-xs text-white focus:outline-none focus:border-[#2563EB]"
                 />
               </label>
               <label className="space-y-1">
@@ -222,7 +222,7 @@ export const CvEditorPanel: React.FC<CvEditorPanelProps> = ({
                   type="email"
                   value={draft.email}
                   onChange={(e) => setDraft({ ...draft, email: e.target.value })}
-                  className="h-10 w-full rounded-xl bg-[#131318] border border-white/[0.08] px-3.5 text-xs text-white focus:outline-none focus:border-[#2563EB]"
+                  className="h-10 w-full rounded-xl neu-admin-inset-sm px-3.5 text-xs text-white focus:outline-none focus:border-[#2563EB]"
                 />
               </label>
               <label className="space-y-1">
@@ -232,7 +232,7 @@ export const CvEditorPanel: React.FC<CvEditorPanelProps> = ({
                   value={draft.phone}
                   onChange={(e) => setDraft({ ...draft, phone: e.target.value })}
                   placeholder="+263 ..."
-                  className="h-10 w-full rounded-xl bg-[#131318] border border-white/[0.08] px-3.5 text-xs text-white focus:outline-none focus:border-[#2563EB]"
+                  className="h-10 w-full rounded-xl neu-admin-inset-sm px-3.5 text-xs text-white focus:outline-none focus:border-[#2563EB]"
                 />
               </label>
               <label className="space-y-1">
@@ -241,7 +241,7 @@ export const CvEditorPanel: React.FC<CvEditorPanelProps> = ({
                   type="url"
                   value={draft.website}
                   onChange={(e) => setDraft({ ...draft, website: e.target.value })}
-                  className="h-10 w-full rounded-xl bg-[#131318] border border-white/[0.08] px-3.5 text-xs text-white focus:outline-none focus:border-[#2563EB]"
+                  className="h-10 w-full rounded-xl neu-admin-inset-sm px-3.5 text-xs text-white focus:outline-none focus:border-[#2563EB]"
                 />
               </label>
               <label className="space-y-1 sm:col-span-2">
@@ -250,7 +250,7 @@ export const CvEditorPanel: React.FC<CvEditorPanelProps> = ({
                   rows={4}
                   value={draft.summary}
                   onChange={(e) => setDraft({ ...draft, summary: e.target.value })}
-                  className="w-full rounded-xl bg-[#131318] border border-white/[0.08] p-3.5 text-xs leading-relaxed text-white focus:outline-none focus:border-[#2563EB] resize-none"
+                  className="w-full rounded-xl neu-admin-inset-sm p-3.5 text-xs leading-relaxed text-white focus:outline-none focus:border-[#2563EB] resize-none"
                 />
               </label>
               <label className="space-y-1 sm:col-span-2">
@@ -259,14 +259,14 @@ export const CvEditorPanel: React.FC<CvEditorPanelProps> = ({
                   type="text"
                   value={draft.availability}
                   onChange={(e) => setDraft({ ...draft, availability: e.target.value })}
-                  className="h-10 w-full rounded-xl bg-[#131318] border border-white/[0.08] px-3.5 text-xs text-white focus:outline-none focus:border-[#2563EB]"
+                  className="h-10 w-full rounded-xl neu-admin-inset-sm px-3.5 text-xs text-white focus:outline-none focus:border-[#2563EB]"
                 />
               </label>
             </div>
           </section>
 
           {/* Experience */}
-          <section className="rounded-[26px] bg-[#1C1C24] border border-white/[0.06] p-6 space-y-4">
+          <section className="neu-admin-raised rounded-[26px] p-6 space-y-4">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Briefcase className="h-4 w-4 text-[#E6327C]" aria-hidden="true" />
@@ -277,7 +277,7 @@ export const CvEditorPanel: React.FC<CvEditorPanelProps> = ({
               <button
                 type="button"
                 onClick={addExperience}
-                className="inline-flex h-8 items-center gap-1 rounded-full bg-[#2B2B36] hover:bg-[#3A3A4A] px-3 text-xs font-semibold text-white"
+                className="neu-admin-btn inline-flex h-8 items-center gap-1 rounded-full px-3 text-xs font-semibold text-white"
               >
                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Add role</span>
@@ -288,7 +288,7 @@ export const CvEditorPanel: React.FC<CvEditorPanelProps> = ({
               {draft.experience.map((exp, idx) => (
                 <div
                   key={exp.id}
-                  className="rounded-2xl bg-[#131318] border border-white/[0.06] p-4 space-y-3"
+                  className="neu-admin-inset rounded-2xl p-4 space-y-3"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[11px] font-mono text-white/40">Role {idx + 1}</span>
@@ -307,35 +307,35 @@ export const CvEditorPanel: React.FC<CvEditorPanelProps> = ({
                       placeholder="Role / Title"
                       value={exp.role}
                       onChange={(e) => updateExperience(idx, { role: e.target.value })}
-                      className="h-9 rounded-lg bg-[#1C1C24] border border-white/[0.08] px-3 text-xs text-white"
+                      className="h-9 rounded-lg neu-admin-inset-sm focus:outline-none focus:ring-1 focus:ring-[#2563EB] px-3 text-xs text-white"
                     />
                     <input
                       type="text"
                       placeholder="Organization"
                       value={exp.organization}
                       onChange={(e) => updateExperience(idx, { organization: e.target.value })}
-                      className="h-9 rounded-lg bg-[#1C1C24] border border-white/[0.08] px-3 text-xs text-white"
+                      className="h-9 rounded-lg neu-admin-inset-sm focus:outline-none focus:ring-1 focus:ring-[#2563EB] px-3 text-xs text-white"
                     />
                     <input
                       type="text"
                       placeholder="Location"
                       value={exp.location}
                       onChange={(e) => updateExperience(idx, { location: e.target.value })}
-                      className="h-9 rounded-lg bg-[#1C1C24] border border-white/[0.08] px-3 text-xs text-white"
+                      className="h-9 rounded-lg neu-admin-inset-sm focus:outline-none focus:ring-1 focus:ring-[#2563EB] px-3 text-xs text-white"
                     />
                     <input
                       type="text"
                       placeholder="Period (e.g. 2025 – Present)"
                       value={exp.period}
                       onChange={(e) => updateExperience(idx, { period: e.target.value })}
-                      className="h-9 rounded-lg bg-[#1C1C24] border border-white/[0.08] px-3 text-xs text-white"
+                      className="h-9 rounded-lg neu-admin-inset-sm focus:outline-none focus:ring-1 focus:ring-[#2563EB] px-3 text-xs text-white"
                     />
                     <textarea
                       rows={2}
                       placeholder="Short summary..."
                       value={exp.summary}
                       onChange={(e) => updateExperience(idx, { summary: e.target.value })}
-                      className="sm:col-span-2 rounded-lg bg-[#1C1C24] border border-white/[0.08] p-2.5 text-xs text-white resize-none"
+                      className="sm:col-span-2 rounded-lg neu-admin-inset-sm focus:outline-none focus:ring-1 focus:ring-[#2563EB] p-2.5 text-xs text-white resize-none"
                     />
                     <textarea
                       rows={2}
@@ -346,7 +346,7 @@ export const CvEditorPanel: React.FC<CvEditorPanelProps> = ({
                           highlights: e.target.value.split('\n'),
                         })
                       }
-                      className="sm:col-span-2 rounded-lg bg-[#1C1C24] border border-white/[0.08] p-2.5 text-xs text-white resize-none"
+                      className="sm:col-span-2 rounded-lg neu-admin-inset-sm focus:outline-none focus:ring-1 focus:ring-[#2563EB] p-2.5 text-xs text-white resize-none"
                     />
                   </div>
                 </div>
@@ -355,7 +355,7 @@ export const CvEditorPanel: React.FC<CvEditorPanelProps> = ({
           </section>
 
           {/* Education */}
-          <section className="rounded-[26px] bg-[#1C1C24] border border-white/[0.06] p-6 space-y-4">
+          <section className="neu-admin-raised rounded-[26px] p-6 space-y-4">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <GraduationCap className="h-4 w-4 text-[#22C55E]" aria-hidden="true" />
@@ -366,7 +366,7 @@ export const CvEditorPanel: React.FC<CvEditorPanelProps> = ({
               <button
                 type="button"
                 onClick={addEducation}
-                className="inline-flex h-8 items-center gap-1 rounded-full bg-[#2B2B36] hover:bg-[#3A3A4A] px-3 text-xs font-semibold text-white"
+                className="neu-admin-btn inline-flex h-8 items-center gap-1 rounded-full px-3 text-xs font-semibold text-white"
               >
                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Add education</span>
@@ -374,7 +374,7 @@ export const CvEditorPanel: React.FC<CvEditorPanelProps> = ({
             </div>
 
             {draft.education.length === 0 ? (
-              <p className="text-xs text-white/45 rounded-2xl bg-[#131318] border border-dashed border-white/10 p-4 text-center">
+              <p className="neu-admin-inset text-xs text-white/45 rounded-2xl p-4 text-center">
                 No education entries added yet. Add your university, college, or certificates here and they will appear automatically on your public CV.
               </p>
             ) : (
@@ -382,7 +382,7 @@ export const CvEditorPanel: React.FC<CvEditorPanelProps> = ({
                 {draft.education.map((edu, idx) => (
                   <div
                     key={edu.id}
-                    className="rounded-2xl bg-[#131318] border border-white/[0.06] p-4 space-y-2.5"
+                    className="neu-admin-inset rounded-2xl p-4 space-y-2.5"
                   >
                     <div className="flex items-center justify-between">
                       <span className="text-[11px] font-mono text-white/40">Entry {idx + 1}</span>
@@ -401,35 +401,35 @@ export const CvEditorPanel: React.FC<CvEditorPanelProps> = ({
                         placeholder="Degree / Qualification"
                         value={edu.qualification}
                         onChange={(e) => updateEducation(idx, { qualification: e.target.value })}
-                        className="h-9 rounded-lg bg-[#1C1C24] border border-white/[0.08] px-3 text-xs text-white"
+                        className="h-9 rounded-lg neu-admin-inset-sm focus:outline-none focus:ring-1 focus:ring-[#2563EB] px-3 text-xs text-white"
                       />
                       <input
                         type="text"
                         placeholder="Institution (e.g. Chinhoyi University of Technology)"
                         value={edu.institution}
                         onChange={(e) => updateEducation(idx, { institution: e.target.value })}
-                        className="h-9 rounded-lg bg-[#1C1C24] border border-white/[0.08] px-3 text-xs text-white"
+                        className="h-9 rounded-lg neu-admin-inset-sm focus:outline-none focus:ring-1 focus:ring-[#2563EB] px-3 text-xs text-white"
                       />
                       <input
                         type="text"
                         placeholder="Location"
                         value={edu.location}
                         onChange={(e) => updateEducation(idx, { location: e.target.value })}
-                        className="h-9 rounded-lg bg-[#1C1C24] border border-white/[0.08] px-3 text-xs text-white"
+                        className="h-9 rounded-lg neu-admin-inset-sm focus:outline-none focus:ring-1 focus:ring-[#2563EB] px-3 text-xs text-white"
                       />
                       <input
                         type="text"
                         placeholder="Period (e.g. 2022 – 2026)"
                         value={edu.period}
                         onChange={(e) => updateEducation(idx, { period: e.target.value })}
-                        className="h-9 rounded-lg bg-[#1C1C24] border border-white/[0.08] px-3 text-xs text-white"
+                        className="h-9 rounded-lg neu-admin-inset-sm focus:outline-none focus:ring-1 focus:ring-[#2563EB] px-3 text-xs text-white"
                       />
                       <input
                         type="text"
                         placeholder="Optional honors, GPA, or focus"
                         value={edu.details}
                         onChange={(e) => updateEducation(idx, { details: e.target.value })}
-                        className="sm:col-span-2 h-9 rounded-lg bg-[#1C1C24] border border-white/[0.08] px-3 text-xs text-white"
+                        className="sm:col-span-2 h-9 rounded-lg neu-admin-inset-sm focus:outline-none focus:ring-1 focus:ring-[#2563EB] px-3 text-xs text-white"
                       />
                     </div>
                   </div>
@@ -439,7 +439,7 @@ export const CvEditorPanel: React.FC<CvEditorPanelProps> = ({
           </section>
 
           {/* Skill groups */}
-          <section className="rounded-[26px] bg-[#1C1C24] border border-white/[0.06] p-6 space-y-4">
+          <section className="neu-admin-raised rounded-[26px] p-6 space-y-4">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Code2 className="h-4 w-4 text-[#A855F7]" aria-hidden="true" />
@@ -450,7 +450,7 @@ export const CvEditorPanel: React.FC<CvEditorPanelProps> = ({
               <button
                 type="button"
                 onClick={addSkillGroup}
-                className="inline-flex h-8 items-center gap-1 rounded-full bg-[#2B2B36] hover:bg-[#3A3A4A] px-3 text-xs font-semibold text-white"
+                className="neu-admin-btn inline-flex h-8 items-center gap-1 rounded-full px-3 text-xs font-semibold text-white"
               >
                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Add group</span>
@@ -460,14 +460,14 @@ export const CvEditorPanel: React.FC<CvEditorPanelProps> = ({
               {draft.skillGroups.map((sg, idx) => (
                 <div
                   key={sg.id}
-                  className="rounded-2xl bg-[#131318] border border-white/[0.06] p-3.5 space-y-2"
+                  className="neu-admin-inset rounded-2xl p-3.5 space-y-2"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <input
                       type="text"
                       value={sg.label}
                       onChange={(e) => updateSkillGroup(idx, { label: e.target.value })}
-                      className="flex-1 h-8 rounded-lg bg-[#1C1C24] border border-white/[0.08] px-2.5 text-xs font-semibold text-white"
+                      className="flex-1 h-8 rounded-lg neu-admin-inset-sm focus:outline-none focus:ring-1 focus:ring-[#2563EB] px-2.5 text-xs font-semibold text-white"
                     />
                     <button
                       type="button"
@@ -487,7 +487,7 @@ export const CvEditorPanel: React.FC<CvEditorPanelProps> = ({
                         items: e.target.value.split(',').map((s) => s.trim()),
                       })
                     }
-                    className="w-full h-8 rounded-lg bg-[#1C1C24] border border-white/[0.08] px-2.5 text-xs text-white/85"
+                    className="w-full h-8 rounded-lg neu-admin-inset-sm focus:outline-none focus:ring-1 focus:ring-[#2563EB] px-2.5 text-xs text-white/85"
                   />
                 </div>
               ))}
@@ -497,7 +497,7 @@ export const CvEditorPanel: React.FC<CvEditorPanelProps> = ({
 
         {/* Right: Extra toggles, Certifications, Live mini preview */}
         <div className="xl:col-span-4 space-y-5">
-          <section className="rounded-[26px] bg-[#1C1C24] border border-white/[0.06] p-6 space-y-4">
+          <section className="neu-admin-raised rounded-[26px] p-6 space-y-4">
             <div className="flex items-center gap-2">
               <Award className="h-4 w-4 text-amber-400" aria-hidden="true" />
               <h3 className="font-display text-base font-semibold text-white">
@@ -512,7 +512,7 @@ export const CvEditorPanel: React.FC<CvEditorPanelProps> = ({
                 value={languagesText}
                 onChange={(e) => setLanguagesText(e.target.value)}
                 placeholder="English, Shona"
-                className="h-9 w-full rounded-xl bg-[#131318] border border-white/[0.08] px-3 text-xs text-white"
+                className="h-9 w-full rounded-xl neu-admin-inset-sm focus:outline-none focus:ring-1 focus:ring-[#2563EB] px-3 text-xs text-white"
               />
             </label>
 
@@ -523,12 +523,12 @@ export const CvEditorPanel: React.FC<CvEditorPanelProps> = ({
                 value={certsText}
                 onChange={(e) => setCertsText(e.target.value)}
                 placeholder="Add certificates or awards..."
-                className="w-full rounded-xl bg-[#131318] border border-white/[0.08] p-3 text-xs text-white resize-none"
+                className="w-full rounded-xl neu-admin-inset-sm focus:outline-none focus:ring-1 focus:ring-[#2563EB] p-3 text-xs text-white resize-none"
               />
             </label>
 
             <div className="space-y-2 pt-1">
-              <label className="flex items-center justify-between gap-2 rounded-xl bg-[#131318] border border-white/[0.06] px-3.5 py-2.5 cursor-pointer text-xs">
+              <label className="flex items-center justify-between gap-2 rounded-xl neu-admin-inset-sm px-3.5 py-2.5 cursor-pointer text-xs">
                 <span className="text-white/80">Include Featured Products</span>
                 <input
                   type="checkbox"
@@ -539,7 +539,7 @@ export const CvEditorPanel: React.FC<CvEditorPanelProps> = ({
                   className="h-4 w-4 accent-[#2563EB]"
                 />
               </label>
-              <label className="flex items-center justify-between gap-2 rounded-xl bg-[#131318] border border-white/[0.06] px-3.5 py-2.5 cursor-pointer text-xs">
+              <label className="flex items-center justify-between gap-2 rounded-xl neu-admin-inset-sm px-3.5 py-2.5 cursor-pointer text-xs">
                 <span className="text-white/80">Include Client Web Platforms</span>
                 <input
                   type="checkbox"
