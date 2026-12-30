@@ -26,6 +26,7 @@ import {
   Clock,
   Sparkles,
 } from 'lucide-react';
+import { isFirebaseConfigured } from '../../lib/firebase';
 import {
   GitHubOwnerOption,
   GitHubPreferences,
@@ -306,6 +307,11 @@ export const GitHubPanel: React.FC<GitHubPanelProps> = ({
                     <AlertTriangle className="h-3.5 w-3.5" />
                     Token Needs Attention
                   </span>
+                ) : status === null && !verifying ? (
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 border border-amber-400/30 px-2.5 py-1 text-[11px] font-semibold text-amber-200">
+                    <AlertTriangle className="h-3.5 w-3.5" />
+                    Proxy Offline
+                  </span>
                 ) : (
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-sky-500/15 border border-sky-400/30 px-2.5 py-1 text-[11px] font-semibold text-sky-200">
                     <Globe className="h-3.5 w-3.5" />
@@ -327,7 +333,9 @@ export const GitHubPanel: React.FC<GitHubPanelProps> = ({
                     }`
                   : tokenRejected
                     ? status?.tokenError || 'GITHUB_TOKEN could not be verified.'
-                    : 'Running through the secure server proxy using public GitHub endpoints. Set GITHUB_TOKEN in Settings → Secrets to unlock private repos, 5,000/hr rate limits, and issue creation.'}
+                    : status === null && !verifying
+                      ? 'Could not reach /api/github/status on this deployment. Make sure the serverless API (/api/index) is deployed and redeploy after adding environment variables.'
+                      : 'Running through the secure server proxy using public GitHub endpoints. Set GITHUB_TOKEN in your environment variables to unlock private repos, 5,000/hr rate limits, and issue creation.'}
               </p>
             </div>
 
@@ -360,7 +368,11 @@ export const GitHubPanel: React.FC<GitHubPanelProps> = ({
               <div className="flex items-center justify-between text-[11px]">
                 <span className="text-white/55">API Rate Limit</span>
                 <span className="font-mono text-white tabular-nums">
-                  {activeRateLimit ? `${activeRateLimit.remaining} / ${activeRateLimit.limit}` : 'Checking…'}
+                  {activeRateLimit
+                    ? `${activeRateLimit.remaining} / ${activeRateLimit.limit}`
+                    : verifying
+                      ? 'Checking…'
+                      : 'Unavailable'}
                 </span>
               </div>
               <div className="h-1.5 w-full rounded-full bg-black/40 overflow-hidden">
@@ -375,7 +387,9 @@ export const GitHubPanel: React.FC<GitHubPanelProps> = ({
               <p className="text-[10px] text-white/40">
                 {activeRateLimit
                   ? `${formatResetCountdown(activeRateLimit.resetAtMs)} · ${status?.cacheEntries ?? 0} cached entries`
-                  : 'Sync or verify to read live GitHub quota'}
+                  : verifying
+                    ? 'Syncing live GitHub quota…'
+                    : 'Click Verify Pure once /api/github/* is reachable'}
               </p>
             </div>
 
@@ -415,67 +429,105 @@ export const GitHubPanel: React.FC<GitHubPanelProps> = ({
             <span className="text-[10px] font-mono text-white/40">Read-only check</span>
           </div>
           <div className="space-y-2">
-            {[
-              {
-                label: 'GitHub Server Proxy',
-                detail: '/api/github/* active & rate-shielded',
-                ok: status?.connections?.githubProxy ?? true,
-                Icon: Server,
-              },
-              {
-                label: 'GitHub Token (GITHUB_TOKEN)',
-                detail: tokenVerified
-                  ? `Verified · ${status?.tokenType === 'fine_grained' ? 'Fine-grained' : 'Classic'}`
-                  : tokenRejected
-                    ? 'Set, but rejected by GitHub'
-                    : 'Not configured in Secrets yet',
-                ok: tokenVerified,
-                warn: tokenRejected,
-                Icon: KeyRound,
-              },
-              {
-                label: 'Firebase Auth & Firestore',
-                detail: status?.connections?.firebaseConfigured
-                  ? `Connected (${status.connections.firebaseSource === 'config_file' ? 'applet config' : 'env vars'})`
-                  : 'Local preview mode (offline cache)',
-                ok: Boolean(status?.connections?.firebaseConfigured),
-                Icon: Database,
-              },
-              {
-                label: 'Gemini API Key (GEMINI_API_KEY)',
-                detail: status?.connections?.geminiConfigured ? 'Configured on server' : 'Not set (optional)',
-                ok: Boolean(status?.connections?.geminiConfigured),
-                Icon: Sparkles,
-              },
-            ].map((item) => (
-              <div
-                key={item.label}
-                className="neu-admin-inset rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2"
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <item.Icon
-                    className={`h-3.5 w-3.5 shrink-0 ${
-                      item.ok ? 'text-emerald-400' : item.warn ? 'text-rose-400' : 'text-white/40'
-                    }`}
-                  />
-                  <div className="min-w-0">
-                    <p className="text-xs font-semibold text-white truncate">{item.label}</p>
-                    <p className="text-[10px] text-white/45 truncate">{item.detail}</p>
-                  </div>
-                </div>
-                <span
-                  className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                    item.ok
-                      ? 'bg-emerald-500/15 text-emerald-300'
-                      : item.warn
-                        ? 'bg-rose-500/15 text-rose-300'
-                        : 'bg-white/[0.06] text-white/50'
-                  }`}
+            {(() => {
+              const proxyOnline = Boolean(status?.connections?.githubProxy);
+              const firebaseActive = Boolean(
+                isFirebaseConfigured || status?.connections?.firebaseConfigured
+              );
+              const rows: Array<{
+                label: string;
+                detail: string;
+                ok: boolean;
+                warn?: boolean;
+                badge?: string;
+                Icon: typeof Server;
+              }> = [
+                {
+                  label: 'GitHub Server Proxy',
+                  detail: proxyOnline
+                    ? '/api/github/* active & rate-shielded'
+                    : verifying
+                      ? 'Checking /api/github/status…'
+                      : 'Proxy unreachable on static hosting',
+                  ok: proxyOnline,
+                  warn: !proxyOnline && !verifying,
+                  badge: proxyOnline ? 'Active' : verifying ? 'Checking' : 'Offline',
+                  Icon: Server,
+                },
+                {
+                  label: 'GitHub Token (GITHUB_TOKEN)',
+                  detail: tokenVerified
+                    ? `Verified · ${status?.tokenType === 'fine_grained' ? 'Fine-grained' : 'Classic'}`
+                    : tokenRejected
+                      ? 'Set, but rejected by GitHub'
+                      : verifying
+                        ? 'Checking server token…'
+                        : !proxyOnline
+                          ? 'Needs running server proxy (/api/github/*)'
+                          : 'Not configured on this server',
+                  ok: tokenVerified,
+                  warn: tokenRejected,
+                  badge: tokenVerified
+                    ? 'Active'
+                    : tokenRejected
+                      ? 'Error'
+                      : verifying
+                        ? 'Checking'
+                        : !proxyOnline
+                          ? 'Offline'
+                          : 'Unset',
+                  Icon: KeyRound,
+                },
+                {
+                  label: 'Firebase Auth & Firestore',
+                  detail: firebaseActive
+                    ? `Connected (${status?.connections?.firebaseSource === 'config_file' ? 'applet config' : 'env vars'})`
+                    : 'Local preview mode (offline cache)',
+                  ok: firebaseActive,
+                  Icon: Database,
+                },
+                {
+                  label: 'Gemini API Key (GEMINI_API_KEY)',
+                  detail: status?.connections?.geminiConfigured
+                    ? 'Configured on server'
+                    : !proxyOnline && !verifying
+                      ? 'Checked via server proxy (optional)'
+                      : 'Not set (optional)',
+                  ok: Boolean(status?.connections?.geminiConfigured),
+                  Icon: Sparkles,
+                },
+              ];
+
+              return rows.map((item) => (
+                <div
+                  key={item.label}
+                  className="neu-admin-inset rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2"
                 >
-                  {item.ok ? 'Active' : item.warn ? 'Error' : 'Unset'}
-                </span>
-              </div>
-            ))}
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <item.Icon
+                      className={`h-3.5 w-3.5 shrink-0 ${
+                        item.ok ? 'text-emerald-400' : item.warn ? 'text-rose-400' : 'text-white/40'
+                      }`}
+                    />
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-white truncate">{item.label}</p>
+                      <p className="text-[10px] text-white/45 truncate">{item.detail}</p>
+                    </div>
+                  </div>
+                  <span
+                    className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                      item.ok
+                        ? 'bg-emerald-500/15 text-emerald-300'
+                        : item.warn
+                          ? 'bg-rose-500/15 text-rose-300'
+                          : 'bg-white/[0.06] text-white/50'
+                    }`}
+                  >
+                    {item.badge ?? (item.ok ? 'Active' : item.warn ? 'Error' : 'Unset')}
+                  </span>
+                </div>
+              ));
+            })()}
           </div>
         </div>
       </div>
