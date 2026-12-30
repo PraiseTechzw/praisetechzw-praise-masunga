@@ -104,11 +104,11 @@ const AccordionSection: React.FC<AccordionSectionProps> = ({
         className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left transition-colors hover:bg-black/[0.02] dark:hover:bg-white/[0.03]"
       >
         <div className="flex items-center gap-2.5 min-w-0">
-          <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-[var(--ink-primary)] truncate">
+          <span className="font-sans text-xs font-semibold uppercase tracking-[0.12em] text-[var(--ink-primary)] truncate">
             {title}
           </span>
           {badge && (
-            <span className="font-mono text-[10px] font-semibold text-[var(--accent-orange)] tabular-nums shrink-0">
+            <span className="type-meta font-semibold text-[var(--accent-orange)] shrink-0">
               {badge}
             </span>
           )}
@@ -224,7 +224,7 @@ const DrawerShell: React.FC<DrawerShellProps> = ({
         {/* Sticky Top Sidebar Header */}
         <header className="sticky top-0 z-20 flex items-center justify-between gap-4 border-b border-[var(--hairline)] bg-[var(--surface-raised)]/82 px-6 py-3.5 sm:py-4 backdrop-blur-2xl backdrop-saturate-150 shrink-0">
           <div className="min-w-0">
-            <p className="font-mono text-[10.5px] font-medium uppercase tracking-[0.16em] text-[var(--accent-orange)] truncate">
+            <p className="type-eyebrow text-[var(--accent-orange)] truncate">
               {subtitle ?? 'Details'}
             </p>
             <h3 className="mt-0.5 font-display text-lg font-extrabold tracking-tight text-[var(--ink-primary)] truncate">
@@ -476,7 +476,7 @@ export const PortfolioModals: React.FC<PortfolioModalsProps> = ({
               <div className="space-y-3">
                 {selectedProject.clientGoal && (
                   <div className="neu-raised-sm rounded-[20px] p-4.5 border border-[var(--hairline)]">
-                    <div className="flex items-center gap-2 font-mono text-[10.5px] font-semibold uppercase tracking-[0.15em] text-[var(--accent-violet)]">
+                    <div className="flex items-center gap-2 type-eyebrow text-[var(--accent-violet)]">
                       <Target className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>The Goal</span>
                     </div>
@@ -488,7 +488,7 @@ export const PortfolioModals: React.FC<PortfolioModalsProps> = ({
 
                 {selectedProject.solution && (
                   <div className="neu-raised-sm rounded-[20px] p-4.5 border border-[var(--hairline)]">
-                    <div className="flex items-center gap-2 font-mono text-[10.5px] font-semibold uppercase tracking-[0.15em] text-[var(--accent-orange)]">
+                    <div className="flex items-center gap-2 type-eyebrow text-[var(--accent-orange)]">
                       <Layers className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>What Was Built</span>
                     </div>
@@ -500,7 +500,7 @@ export const PortfolioModals: React.FC<PortfolioModalsProps> = ({
 
                 {selectedProject.outcome && (
                   <div className="rounded-[20px] border border-emerald-500/25 bg-emerald-500/[0.06] dark:bg-emerald-400/[0.07] p-4.5">
-                    <div className="flex items-center gap-2 font-mono text-[10.5px] font-semibold uppercase tracking-[0.15em] text-emerald-700 dark:text-emerald-300">
+                    <div className="flex items-center gap-2 type-eyebrow text-emerald-700 dark:text-emerald-300">
                       <TrendingUp className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>Value Delivered</span>
                     </div>
@@ -698,7 +698,7 @@ export const PortfolioModals: React.FC<PortfolioModalsProps> = ({
 
             {/* Profile Summary */}
             <div className="rounded-[22px] neu-inset-sm p-5">
-              <h5 className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.16em] text-[var(--ink-muted)]">
+              <h5 className="type-eyebrow text-[var(--ink-muted)]">
                 Profile
               </h5>
               <p className="mt-2 text-sm leading-relaxed text-[var(--ink-secondary)]">
@@ -710,7 +710,7 @@ export const PortfolioModals: React.FC<PortfolioModalsProps> = ({
 
             {/* Roles & Leadership */}
             <div>
-              <h5 className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.16em] text-[var(--ink-muted)]">
+              <h5 className="type-eyebrow text-[var(--ink-muted)]">
                 Roles &amp; Leadership
               </h5>
               <div className="mt-3 space-y-2.5">
@@ -727,7 +727,7 @@ export const PortfolioModals: React.FC<PortfolioModalsProps> = ({
                         {m.org} · {m.location}
                       </p>
                     </div>
-                    <span className="font-mono text-[11px] font-medium text-[var(--accent-orange)] shrink-0">
+                    <span className="type-meta text-[var(--accent-orange)] shrink-0">
                       {m.highlightMetric}
                     </span>
                   </div>
@@ -737,7 +737,7 @@ export const PortfolioModals: React.FC<PortfolioModalsProps> = ({
 
             {/* Featured Products List */}
             <div>
-              <h5 className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.16em] text-[var(--ink-muted)]">
+              <h5 className="type-eyebrow text-[var(--ink-muted)]">
                 Featured Products
               </h5>
               <div className="mt-3 space-y-2.5">
@@ -748,7 +748,7 @@ export const PortfolioModals: React.FC<PortfolioModalsProps> = ({
                         {p.name}
                       </p>
                       {p.version && (
-                        <span className="font-mono text-[11px] font-medium text-[var(--accent-orange)]">
+                        <span className="type-meta text-[var(--accent-orange)]">
                           {p.version}
                         </span>
                       )}
@@ -763,7 +763,7 @@ export const PortfolioModals: React.FC<PortfolioModalsProps> = ({
 
             {/* Websites & Systems */}
             <div>
-              <h5 className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.16em] text-[var(--ink-muted)]">
+              <h5 className="type-eyebrow text-[var(--ink-muted)]">
                 Websites &amp; Institutional Systems
               </h5>
               <div className="mt-3 space-y-2">
@@ -776,7 +776,7 @@ export const PortfolioModals: React.FC<PortfolioModalsProps> = ({
                     className="neu-raised-sm neu-raised-hover flex items-center justify-between gap-3 rounded-2xl px-4 py-2.5 text-xs font-semibold text-[var(--ink-primary)] hover:text-[var(--accent-violet)]"
                   >
                     <span className="truncate">{p.name}</span>
-                    <span className="inline-flex items-center gap-1 font-mono text-[10.5px] text-[var(--ink-muted)] shrink-0">
+                    <span className="inline-flex items-center gap-1 type-meta text-[var(--ink-muted)] shrink-0">
                       <span>{p.domain}</span>
                       <ArrowUpRight className="h-3 w-3" aria-hidden="true" />
                     </span>
@@ -787,7 +787,7 @@ export const PortfolioModals: React.FC<PortfolioModalsProps> = ({
 
             {/* Connected Profiles */}
             <div className="border-t border-[var(--hairline)] pt-5">
-              <h5 className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.16em] text-[var(--ink-muted)]">
+              <h5 className="type-eyebrow text-[var(--ink-muted)]">
                 Online Profiles
               </h5>
               <div className="mt-3 flex flex-wrap gap-2">

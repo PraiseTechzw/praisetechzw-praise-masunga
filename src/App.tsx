@@ -8,6 +8,7 @@ import { PortfolioModals } from './components/PortfolioModals';
 import { StartProjectModal } from './components/StartProjectModal';
 import { ProjectItem, ResearchNote } from './data/portfolio';
 import { setSoundEnabled } from './utils/sound';
+import { startAnimatedFavicon } from './utils/favicon';
 
 const THEME_STORAGE_KEY = 'praisetechzw-theme';
 const SOUND_STORAGE_KEY = 'praisetechzw-sound';
@@ -50,6 +51,10 @@ export default function App() {
     setSoundEnabled(soundOn);
     window.localStorage.setItem(SOUND_STORAGE_KEY, String(soundOn));
   }, [soundOn]);
+
+  useEffect(() => {
+    return startAnimatedFavicon();
+  }, []);
 
   return (
     <MotionConfig reducedMotion="user">

@@ -31,6 +31,7 @@ import {
 } from 'lucide-react';
 import { PROJECTS, ProjectCategory, ProjectItem } from '../data/portfolio';
 import { TechDock } from './TechDock';
+import { SkillTreeModal } from './SkillTreeModal';
 import { TiltSurface } from './TiltSurface';
 import { MagneticWrap } from './MagneticWrap';
 import { LiquidButton } from './LiquidButton';
@@ -187,6 +188,8 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
   const [activeTech, setActiveTech] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [previewSite, setPreviewSite] = useState<ProjectItem | null>(null);
+  const [skillTreeOpen, setSkillTreeOpen] = useState(false);
+  const [skillTreeTech, setSkillTreeTech] = useState<string | null>(null);
 
   // Close zoom lightbox on Escape
   useEffect(() => {
@@ -302,7 +305,7 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
           {/* Section Header Row */}
           <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
             <div className="shrink-0">
-              <p className="font-mono text-[11px] font-medium uppercase tracking-[0.18em] text-[#FB923C]">
+              <p className="type-eyebrow text-[#FB923C]">
                 Featured Products
               </p>
               <h2 className="mt-1.5 font-display text-[32px] sm:text-[38px] font-extrabold text-white leading-[1.08]">
@@ -416,7 +419,7 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
                 )}
               </div>
 
-              <p className="font-mono text-xs text-[var(--band-ink-muted)] tabular-nums whitespace-nowrap shrink-0">
+              <p className="type-meta text-[var(--band-ink-muted)] whitespace-nowrap shrink-0">
                 {totalMatches} / {PROJECTS.length} projects
               </p>
             </div>
@@ -562,7 +565,7 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
                                     <span className="text-white/30" aria-hidden="true">
                                       ·
                                     </span>
-                                    <span className="font-mono text-[11px] text-white/80 tabular-nums shrink-0">
+                                    <span className="type-meta text-white/80 shrink-0">
                                       {project.version}
                                     </span>
                                   </>
@@ -605,7 +608,7 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
                 >
                   <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
                     <div>
-                      <p className="font-mono text-[11px] font-medium uppercase tracking-[0.18em] text-[#A78BFA]">
+                      <p className="type-eyebrow text-[#A78BFA]">
                         Client &amp; Institutional Builds
                       </p>
                       <h3 className="mt-1 font-display text-2xl sm:text-[28px] font-extrabold tracking-[-0.02em] text-white leading-tight">
@@ -634,7 +637,7 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
                               <span className="h-2.5 w-2.5 rounded-full bg-emerald-400/80" />
                             </span>
 
-                            <div className="mx-1 flex min-w-0 flex-1 items-center gap-1.5 rounded-md bg-white/[0.055] px-2.5 py-1 font-mono text-[10.5px] text-[var(--band-ink-muted)] border border-white/[0.06]">
+                            <div className="mx-1 flex min-w-0 flex-1 items-center gap-1.5 rounded-md bg-white/[0.055] px-2.5 py-1 type-meta text-[var(--band-ink-muted)] border border-white/[0.06]">
                               {site.repoPrivate ? (
                                 <Lock className="h-2.5 w-2.5 shrink-0 text-[#FBBF24]" aria-hidden="true" />
                               ) : (
@@ -644,7 +647,7 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
                             </div>
 
                             <span
-                              className={`shrink-0 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[9.5px] font-semibold uppercase tracking-[0.06em] ${
+                              className={`shrink-0 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-[0.06em] ${
                                 site.status === 'Live'
                                   ? 'border-emerald-400/35 bg-emerald-400/12 text-emerald-300'
                                   : 'border-amber-400/35 bg-amber-400/12 text-amber-300'
@@ -734,11 +737,11 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
                           <div>
                             {/* Structured Case-Study Metadata Badge Row */}
                             <div className="flex flex-wrap items-center gap-1.5 mb-2.5">
-                              <span className="inline-flex items-center gap-1 rounded-md border border-violet-400/30 bg-violet-500/15 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-[0.06em] text-[#DDD6FE]">
+                              <span className="inline-flex items-center gap-1 rounded-md border border-violet-400/30 bg-violet-500/15 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-[#DDD6FE]">
                                 <Award className="h-2.5 w-2.5 text-[#C4B5FD]" aria-hidden="true" />
                                 <span>Case Study</span>
                               </span>
-                              <span className="inline-flex items-center gap-1 rounded-md border border-white/10 bg-white/[0.045] px-2 py-0.5 font-mono text-[10px] font-medium text-[var(--band-ink-muted)] tabular-nums">
+                              <span className="inline-flex items-center gap-1 rounded-md border border-white/10 bg-white/[0.045] px-2 py-0.5 type-meta text-[var(--band-ink-muted)]">
                                 <Calendar className="h-2.5 w-2.5" aria-hidden="true" />
                                 <span>{site.year}</span>
                               </span>
@@ -777,7 +780,7 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
                               </div>
                             )}
 
-                            <p className="mt-3 font-mono text-[10.5px] text-[#C4B5FD]/78">
+                            <p className="mt-3 type-meta text-[#C4B5FD]/78">
                               {site.stack.join(' · ')}
                             </p>
                           </div>
@@ -853,7 +856,14 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
           )}
 
           {/* Technologies I Work With Capsule Bar */}
-          <TechDock activeTech={activeTech} onSelectTech={setActiveTech} />
+          <TechDock
+            activeTech={activeTech}
+            onSelectTech={setActiveTech}
+            onOpenSkillTree={(tech) => {
+              setSkillTreeTech(tech ?? null);
+              setSkillTreeOpen(true);
+            }}
+          />
         </div>
       </div>
 
@@ -894,7 +904,7 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
                     <p className="font-display text-sm font-bold text-white truncate">
                       {previewSite.name}
                     </p>
-                    <p className="font-mono text-[10.5px] text-[var(--band-ink-muted)] truncate">
+                    <p className="type-meta text-[var(--band-ink-muted)] truncate">
                       {previewSite.domain ?? previewSite.categoryLabel}
                     </p>
                   </div>
@@ -942,6 +952,19 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
           </motion.div>
         )}
       </AnimatePresence>
+
+      {/* Interactive 3D Skill Tree Modal */}
+      <SkillTreeModal
+        open={skillTreeOpen}
+        initialTech={skillTreeTech}
+        onClose={() => setSkillTreeOpen(false)}
+        onSelectProject={onSelectProject}
+        onFilterByTech={(techName) => {
+          setCategory('All');
+          setCompactView(false);
+          setActiveTech(techName);
+        }}
+      />
     </section>
   );
 };

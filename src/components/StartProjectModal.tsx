@@ -357,7 +357,7 @@ export const StartProjectModal: React.FC<StartProjectModalProps> = ({
             {/* Header */}
             <header className="relative flex items-center justify-between gap-3 border-b border-[var(--hairline)] px-6 py-4 shrink-0">
               <div className="min-w-0">
-                <p className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.18em] text-[var(--accent-orange)]">
+                <p className="type-eyebrow text-[var(--accent-orange)]">
                   Digital Project Kickoff
                 </p>
                 <h2 className="mt-0.5 font-display text-xl sm:text-2xl font-extrabold tracking-tight text-[var(--ink-primary)] truncate">
@@ -515,7 +515,7 @@ export const StartProjectModal: React.FC<StartProjectModalProps> = ({
                                   <Icon className="h-4 w-4" aria-hidden="true" />
                                 </span>
                                 <span className="min-w-0">
-                                  <span className="block font-display text-sm font-bold leading-snug">
+                                  <span className="block font-sans text-sm font-bold leading-snug">
                                     {item.label}
                                   </span>
                                   <span
@@ -596,7 +596,7 @@ export const StartProjectModal: React.FC<StartProjectModalProps> = ({
                                     : 'border-[var(--hairline)] neu-raised-sm text-[var(--ink-primary)] hover:border-[#6D28D9]/45'
                                 }`}
                               >
-                                <span className="flex items-center gap-1.5 font-display text-sm font-bold">
+                                <span className="flex items-center gap-1.5 font-sans text-sm font-bold">
                                   <Clock
                                     className={`h-3.5 w-3.5 ${
                                       active ? 'text-[#FDE68A]' : 'text-[#EA580C]'
@@ -640,7 +640,7 @@ export const StartProjectModal: React.FC<StartProjectModalProps> = ({
                                     : 'border-[var(--hairline)] neu-raised-sm text-[var(--ink-primary)] hover:border-[#EA580C]/45'
                                 }`}
                               >
-                                <span className="block font-display text-xs sm:text-sm font-bold">
+                                <span className="block font-sans text-xs sm:text-sm font-bold">
                                   {item.label}
                                 </span>
                                 <span
@@ -659,7 +659,7 @@ export const StartProjectModal: React.FC<StartProjectModalProps> = ({
                       <div>
                         <label
                           htmlFor="project-summary"
-                          className="block font-display text-sm font-bold text-[var(--ink-primary)]"
+                          className="block font-sans text-sm font-bold text-[var(--ink-primary)]"
                         >
                           Tell me about your goal
                         </label>
@@ -791,11 +791,11 @@ export const StartProjectModal: React.FC<StartProjectModalProps> = ({
                       {/* Compact Live Brief Summary Card */}
                       <div className="rounded-2xl border border-[var(--hairline)] bg-[var(--surface-inset)] p-4">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="inline-flex items-center gap-1.5 font-mono text-[10.5px] font-semibold uppercase tracking-[0.15em] text-[#6D28D9] dark:text-[#C4B5FD]">
+                          <span className="inline-flex items-center gap-1.5 type-eyebrow text-[#6D28D9] dark:text-[#C4B5FD]">
                             <FileText className="h-3.5 w-3.5" aria-hidden="true" />
                             <span>Live Brief Summary</span>
                           </span>
-                          <span className="font-mono text-[10.5px] font-semibold text-[#EA580C]">
+                          <span className="type-meta font-semibold text-[#EA580C]">
                             {budget}
                           </span>
                         </div>
@@ -849,10 +849,10 @@ export const StartProjectModal: React.FC<StartProjectModalProps> = ({
                   {/* Structured Digital Receipt */}
                   <div className="rounded-2xl border border-[var(--hairline)] bg-[var(--surface-inset)] p-4.5 space-y-2 text-xs sm:text-[13px]">
                     <div className="flex flex-wrap justify-between gap-2 border-b border-[var(--hairline)] pb-2">
-                      <span className="font-mono font-semibold text-[#6D28D9] dark:text-[#C4B5FD]">
+                      <span className="type-meta font-semibold text-[#6D28D9] dark:text-[#C4B5FD]">
                         {latestBrief.id}
                       </span>
-                      <span className="font-mono text-[var(--ink-muted)]">
+                      <span className="type-meta text-[var(--ink-muted)]">
                         {new Date(latestBrief.createdAt).toLocaleDateString()}
                       </span>
                     </div>
@@ -941,7 +941,7 @@ export const StartProjectModal: React.FC<StartProjectModalProps> = ({
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div>
-                          <p className="font-mono text-[10.5px] font-semibold text-[#EA580C]">
+                          <p className="type-meta font-semibold text-[#EA580C]">
                             {brief.id} · {new Date(brief.createdAt).toLocaleDateString()}
                           </p>
                           <p className="font-display text-sm font-bold text-[var(--ink-primary)]">
@@ -1003,7 +1003,7 @@ export const StartProjectModal: React.FC<StartProjectModalProps> = ({
                       <span>Back</span>
                     </button>
                   ) : (
-                    <span className="font-mono text-[11px] text-[var(--ink-muted)]">
+                    <span className="type-meta text-[var(--ink-muted)]">
                       No sign-up needed · ~60 sec
                     </span>
                   )}

@@ -70,7 +70,7 @@ export const Footer: React.FC<FooterProps> = ({ onOpenCV, onStartProject }) => {
           <div className="flex flex-col gap-8 lg:flex-row lg:items-center lg:justify-between">
             {/* Left Heading Block */}
             <div className="max-w-[500px]">
-              <p className="font-mono text-[11px] font-medium uppercase tracking-[0.18em] text-[#FB923C]">
+              <p className="type-eyebrow text-[#FB923C]">
                 Get in touch
               </p>
               <h2
@@ -166,7 +166,7 @@ export const Footer: React.FC<FooterProps> = ({ onOpenCV, onStartProject }) => {
 
           {/* Connected Social Profiles Strip */}
           <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-white/[0.07] pt-6">
-            <span className="font-mono text-[11px] uppercase tracking-[0.16em] text-[var(--band-ink-muted)]">
+            <span className="type-eyebrow text-[var(--band-ink-muted)]">
               Find Praise online
             </span>
             <div className="flex flex-wrap items-center gap-2.5">
@@ -213,29 +213,26 @@ export const Footer: React.FC<FooterProps> = ({ onOpenCV, onStartProject }) => {
           {/* Primary Footer Navigation */}
           <nav
             aria-label="Footer navigation"
-            className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs sm:text-[13px] font-medium"
+            className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 font-sans text-[13px] font-semibold"
           >
-            <a
-              href="#top"
-              onClick={() => playTick()}
-              className="text-[var(--band-ink-muted)] transition-colors hover:text-white"
-            >
-              Home
-            </a>
-            <a
-              href="#projects"
-              onClick={() => playTick()}
-              className="text-[var(--band-ink-muted)] transition-colors hover:text-white"
-            >
-              Projects
-            </a>
-            <a
-              href="#technologies"
-              onClick={() => playTick()}
-              className="text-[var(--band-ink-muted)] transition-colors hover:text-white"
-            >
-              Technologies
-            </a>
+            {[
+              { label: 'Home', href: '#top' },
+              { label: 'Projects', href: '#projects' },
+              { label: 'Technologies', href: '#technologies' },
+            ].map((item) => (
+              <a
+                key={item.href}
+                href={item.href}
+                onClick={() => playTick()}
+                className="group relative py-1 text-[var(--band-ink-muted)] transition-colors hover:text-white"
+              >
+                <span>{item.label}</span>
+                <span
+                  className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] origin-left scale-x-0 rounded-full bg-[#EA580C] transition-transform duration-250 ease-out group-hover:scale-x-100"
+                  aria-hidden="true"
+                />
+              </a>
+            ))}
             {onOpenCV && (
               <button
                 type="button"
@@ -243,10 +240,14 @@ export const Footer: React.FC<FooterProps> = ({ onOpenCV, onStartProject }) => {
                   playPop();
                   onOpenCV();
                 }}
-                className="inline-flex items-center gap-1.5 text-[var(--band-ink-muted)] transition-colors hover:text-[#FB923C]"
+                className="group relative inline-flex items-center gap-1.5 py-1 text-[var(--band-ink-muted)] transition-colors hover:text-[#FB923C]"
               >
-                <FileDown className="h-3.5 w-3.5" aria-hidden="true" />
+                <FileDown className="h-3.5 w-3.5 transition-transform duration-200 group-hover:-translate-y-0.5" aria-hidden="true" />
                 <span>Download CV</span>
+                <span
+                  className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] origin-left scale-x-0 rounded-full bg-[#EA580C] transition-transform duration-250 ease-out group-hover:scale-x-100"
+                  aria-hidden="true"
+                />
               </button>
             )}
           </nav>

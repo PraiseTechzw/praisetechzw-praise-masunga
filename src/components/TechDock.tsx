@@ -1,17 +1,22 @@
 import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Layers, X } from 'lucide-react';
+import { Layers, X, Orbit } from 'lucide-react';
 import { TECHNOLOGIES, PROJECTS } from '../data/portfolio';
 import { TechLogo } from './TechLogo';
 import { Tooltip } from './Tooltip';
-import { playHover, playPop, playTick } from '../utils/sound';
+import { playHover, playOpen, playPop, playTick } from '../utils/sound';
 
 interface TechDockProps {
   activeTech: string | null;
   onSelectTech: (techName: string | null) => void;
+  onOpenSkillTree?: (initialTech?: string | null) => void;
 }
 
-export const TechDock: React.FC<TechDockProps> = ({ activeTech, onSelectTech }) => {
+export const TechDock: React.FC<TechDockProps> = ({
+  activeTech,
+  onSelectTech,
+  onOpenSkillTree,
+}) => {
   const selectedDetail = TECHNOLOGIES.find((t) => t.name === activeTech);
   const matchingCount = activeTech
     ? PROJECTS.filter((p) =>
@@ -37,7 +42,7 @@ export const TechDock: React.FC<TechDockProps> = ({ activeTech, onSelectTech }) 
             <Layers className="h-5 w-5" strokeWidth={2.2} aria-hidden="true" />
           </div>
           <div>
-            <p className="font-mono text-[10.5px] font-medium uppercase tracking-[0.18em] text-[#A78BFA]">
+            <p className="type-eyebrow text-[#A78BFA]">
               Full Engineering Stack
             </p>
             <h3 className="font-display text-lg sm:text-xl font-extrabold text-white leading-tight">
@@ -46,7 +51,7 @@ export const TechDock: React.FC<TechDockProps> = ({ activeTech, onSelectTech }) 
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
           {activeTech && (
             <button
               type="button"
@@ -54,15 +59,33 @@ export const TechDock: React.FC<TechDockProps> = ({ activeTech, onSelectTech }) 
                 playTick();
                 onSelectTech(null);
               }}
-              className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/[0.06] px-3 py-1 text-xs font-semibold text-[#FDE68A] hover:border-amber-400/50 hover:bg-white/[0.1] transition-colors"
+              className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/[0.06] px-3 py-1.5 text-xs font-semibold text-[#FDE68A] hover:border-amber-400/50 hover:bg-white/[0.1] transition-colors"
             >
               <X className="h-3 w-3" aria-hidden="true" />
               <span>Clear {activeTech}</span>
             </button>
           )}
-          <span className="font-mono text-[11px] text-[var(--band-ink-muted)] tabular-nums">
-            {TECHNOLOGIES.length} technologies · Click any to filter
+          <span className="type-meta hidden sm:inline text-[var(--band-ink-muted)]">
+            {TECHNOLOGIES.length} technologies
           </span>
+          {onOpenSkillTree && (
+            <Tooltip content="Launch interactive 3D skill tree explorer" position="top">
+              <button
+                type="button"
+                onClick={() => {
+                  playOpen();
+                  onOpenSkillTree(activeTech);
+                }}
+                className="group inline-flex items-center gap-2 rounded-full bg-[#6D28D9] px-4 py-2 font-sans text-xs font-semibold text-white shadow-[0_8px_20px_rgba(109,40,217,0.42),inset_0_1px_0_rgba(255,255,255,0.22)] hover:bg-[#5B21B6] transition-all"
+              >
+                <Orbit
+                  className="h-3.5 w-3.5 text-[#FDE68A] transition-transform duration-300 group-hover:rotate-90"
+                  aria-hidden="true"
+                />
+                <span>3D Skill Tree</span>
+              </button>
+            </Tooltip>
+          )}
         </div>
       </div>
 
@@ -157,11 +180,11 @@ export const TechDock: React.FC<TechDockProps> = ({ activeTech, onSelectTech }) 
                   {selectedDetail.name}
                 </span>
                 <span className="text-white/30" aria-hidden="true">·</span>
-                <span className="font-mono text-xs text-white/75">
+                <span className="type-meta text-white/75">
                   {selectedDetail.experience}
                 </span>
                 <span className="text-white/30" aria-hidden="true">·</span>
-                <span className="font-mono text-xs text-emerald-300 tabular-nums">
+                <span className="type-meta text-emerald-300">
                   {matchingCount} {matchingCount === 1 ? 'project' : 'projects'}
                 </span>
                 <span className="text-white/30" aria-hidden="true">·</span>
