@@ -2,19 +2,16 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Search,
-  Bell,
   ArrowUpRight,
   LogOut,
   Plus,
   RefreshCw,
   Download,
   Upload,
-  CheckCircle2,
   Trash2,
   Edit3,
   Globe,
-  Lock,
-  Sparkles,
+  Github,
   Mail,
   X,
   ShieldCheck,
@@ -24,9 +21,14 @@ import {
   Activity as ActivityIcon,
   FolderPlus,
   ArrowLeft,
-  Clock,
   Info,
   Star,
+  Settings2,
+  Eye,
+  Copy,
+  Check,
+  ExternalLink,
+  FileText,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -35,11 +37,8 @@ import {
   XAxis,
   YAxis,
   Tooltip as RechartsTooltip,
-  BarChart,
-  Bar,
-  Cell,
 } from 'recharts';
-import { PROJECTS, TECHNOLOGIES } from '../data/portfolio';
+import { PROJECTS, ProjectItem, TECHNOLOGIES } from '../data/portfolio';
 import { useFirebase } from '../contexts/FirebaseContext';
 import { BOOTSTRAPPED_ADMIN_EMAIL } from '../lib/firebase';
 import {
@@ -47,21 +46,36 @@ import {
   BriefPriority,
   BriefStatus,
   CloudProjectBrief,
+  DEFAULT_SITE_SETTINGS,
   ManagedProjectRecord,
+  SiteSettings,
+  TrafficEventRecord,
   UpsertProjectInput,
   deleteBriefRecord,
   deleteManagedProject,
   fetchActivityLogs,
   fetchBriefs,
+  fetchCvConfig,
   fetchManagedProjects,
+  fetchSiteSettings,
+  fetchTrafficEvents,
+  logAdminActivity,
+  saveCvConfig,
   saveManagedProject,
+  saveSiteSettings,
   submitProjectBriefToFirestore,
   updateBriefAdminFields,
 } from '../lib/adminData';
+import { CvConfig, DEFAULT_CV_CONFIG } from '../data/cv';
+import { GitHubRepo, GitHubSnapshot, fetchGitHubSnapshot } from '../lib/github';
+import { TrafficPanel } from './admin/TrafficPanel';
+import { GitHubPanel } from './admin/GitHubPanel';
+import { SeoSettingsPanel } from './admin/SeoSettingsPanel';
+import { CvEditorPanel } from './admin/CvEditorPanel';
 import { BrandMark } from './BrandMark';
 import { playChime, playClose, playOpen, playPop, playPress, playTick } from '../utils/sound';
 
-type AdminTab = 'overview' | 'briefs' | 'projects' | 'metrics' | 'activity';
+type AdminTab = 'overview' | 'traffic' | 'briefs' | 'portfolio' | 'cv' | 'github' | 'seo' | 'activity';
 type TimeRange = '12m' | '30d' | '7d';
 
 const LOCAL_BRIEFS_KEY = 'praisetechzw-project-briefs';
@@ -146,9 +160,22 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
   const [briefs, setBriefs] = useState<CloudProjectBrief[]>([]);
   const [managedProjects, setManagedProjects] = useState<ManagedProjectRecord[]>([]);
   const [logs, setLogs] = useState<ActivityLogRecord[]>([]);
+  const [trafficEvents, setTrafficEvents] = useState<TrafficEventRecord[]>([]);
+  const [siteSettings, setSiteSettings] = useState<SiteSettings>(DEFAULT_SITE_SETTINGS);
+  const [savingSettings, setSavingSettings] = useState(false);
+  const [cvConfig, setCvConfig] = useState<CvConfig>(DEFAULT_CV_CONFIG);
+  const [savingCv, setSavingCv] = useState(false);
+
+  // Live GitHub state
+  const [ghSnapshot, setGhSnapshot] = useState<GitHubSnapshot | null>(null);
+  const [ghLoading, setGhLoading] = useState(false);
+  const [ghError, setGhError] = useState<string | null>(null);
+
   const [loading, setLoading] = useState(false);
+  const [syncingLocal, setSyncingLocal] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
+  const [copiedEmail, setCopiedEmail] = useState(false);
 
   // Brief filter & drawer state
   const [briefSort, setBriefSort] = useState<'newest' | 'oldest'>('newest');
@@ -159,7 +186,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
   const [draftNotes, setDraftNotes] = useState('');
   const [savingBrief, setSavingBrief] = useState(false);
 
-  // Managed project modal state
+  // Portfolio project modal state
   const [projectModalOpen, setProjectModalOpen] = useState(false);
   const [editingProject, setEditingProject] = useState<ManagedProjectRecord | null>(null);
   const [projForm, setProjForm] = useState<UpsertProjectInput>({
@@ -172,6 +199,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
     summary: '',
     stack: ['React', 'TypeScript'],
     liveUrl: '',
+    repoUrl: '',
     published: true,
     featured: false,
   });
@@ -180,22 +208,44 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
-    window.setTimeout(() => setToast(null), 2800);
+    window.setTimeout(() => setToast(null), 3000);
   }, []);
+
+  const loadGitHub = useCallback(async (overrideUser?: string, force = false) => {
+    const target = (overrideUser ?? siteSettings.githubUsername ?? 'PraiseTechzw').trim();
+    if (!target) return;
+    setGhLoading(true);
+    setGhError(null);
+    try {
+      const snap = await fetchGitHubSnapshot(target, force);
+      setGhSnapshot(snap);
+    } catch (err) {
+      setGhError(err instanceof Error ? err.message : 'Unable to fetch GitHub data.');
+    } finally {
+      setGhLoading(false);
+    }
+  }, [siteSettings.githubUsername]);
 
   const loadAll = useCallback(async () => {
     if (!isAdmin) return;
     setLoading(true);
     setErrorBanner(null);
     try {
-      const [b, p, l] = await Promise.all([
+      const [b, p, l, t, s, cv] = await Promise.all([
         fetchBriefs(),
         fetchManagedProjects(),
         fetchActivityLogs(),
+        fetchTrafficEvents(),
+        fetchSiteSettings(),
+        fetchCvConfig(),
       ]);
       setBriefs(b);
       setManagedProjects(p);
       setLogs(l);
+      setTrafficEvents(t);
+      setSiteSettings(s);
+      setCvConfig(cv);
+      void loadGitHub(s.githubUsername, false);
     } catch (err) {
       setErrorBanner(
         err instanceof Error ? err.message : 'Unable to load Firestore dashboard data.'
@@ -203,13 +253,24 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
     } finally {
       setLoading(false);
     }
-  }, [isAdmin]);
+  }, [isAdmin, loadGitHub]);
 
   useEffect(() => {
     if (authReady && isAdmin) {
-      loadAll();
+      void loadAll();
     }
   }, [authReady, isAdmin, loadAll]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setActiveBrief(null);
+        setProjectModalOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   // Open brief inspector drawer
   const openBriefDrawer = (brief: CloudProjectBrief) => {
@@ -266,6 +327,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
         summary: project.summary,
         stack: project.stack,
         liveUrl: project.liveUrl,
+        repoUrl: project.repoUrl ?? '',
         published: project.published,
         featured: project.featured,
       });
@@ -278,16 +340,85 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
         category: 'Web',
         group: 'platform',
         status: 'In Progress',
-        year: String(new Date().getFullYear()),
+        year: '2026',
         summary: '',
         stack: ['React', 'TypeScript'],
         liveUrl: '',
+        repoUrl: '',
         published: true,
         featured: false,
       });
       setStackInput('React, TypeScript');
     }
     setProjectModalOpen(true);
+  };
+
+  const handleCloneBuiltIn = (builtIn: ProjectItem) => {
+    playOpen();
+    setEditingProject(null);
+    const validStatus: UpsertProjectInput['status'] =
+      builtIn.status === 'Live' ||
+      builtIn.status === 'Beta' ||
+      builtIn.status === 'In Progress' ||
+      builtIn.status === 'Demo' ||
+      builtIn.status === 'Release'
+        ? builtIn.status
+        : 'Live';
+    setProjForm({
+      name: builtIn.name,
+      subtitle: builtIn.subtitle,
+      category: builtIn.category,
+      group: builtIn.group,
+      status: validStatus,
+      year: builtIn.year,
+      summary: builtIn.summary,
+      stack: builtIn.stack,
+      liveUrl: builtIn.liveUrl ?? '',
+      repoUrl: builtIn.repoUrl ?? '',
+      published: true,
+      featured: builtIn.featured,
+    });
+    setStackInput(builtIn.stack.join(', '));
+    setProjectModalOpen(true);
+  };
+
+  const handleImportGitHubRepo = (repo: GitHubRepo) => {
+    const existing = managedProjects.find(
+      (p) => p.repoUrl && p.repoUrl.toLowerCase() === repo.html_url.toLowerCase()
+    );
+    if (existing) {
+      openProjectEditor(existing);
+      return;
+    }
+    playOpen();
+    setEditingProject(null);
+    const guessCategory: UpsertProjectInput['category'] =
+      repo.language === 'Kotlin' || repo.language === 'Dart' ? 'Apps' : 'Web';
+    const stackGuess = [
+      repo.language,
+      ...repo.topics.slice(0, 4).map((t) => t.replace(/-/g, ' ')),
+    ].filter((s): s is string => Boolean(s));
+    setProjForm({
+      name: repo.name
+        .replace(/[-_]+/g, ' ')
+        .replace(/\b\w/g, (ch) => ch.toUpperCase()),
+      subtitle: repo.language ? `${repo.language} Repository` : 'Open Source Build',
+      category: guessCategory,
+      group: guessCategory === 'Apps' ? 'product' : 'platform',
+      status: repo.archived ? 'Release' : 'Live',
+      year: String(new Date(repo.pushed_at || Date.now()).getFullYear()),
+      summary:
+        repo.description?.slice(0, 580) ||
+        `Open-source project built by ${siteSettings.githubUsername} and imported from GitHub.`,
+      stack: stackGuess.length > 0 ? stackGuess : ['TypeScript'],
+      liveUrl: repo.homepage?.startsWith('http') ? repo.homepage : '',
+      repoUrl: repo.html_url,
+      published: true,
+      featured: repo.stargazers_count >= 1,
+    });
+    setStackInput((stackGuess.length > 0 ? stackGuess : ['TypeScript']).join(', '));
+    setProjectModalOpen(true);
+    void logAdminActivity('Opened GitHub import', repo.name, 'github');
   };
 
   const handleSaveProject = async (e: React.FormEvent) => {
@@ -305,7 +436,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
         .slice(0, 10);
       await saveManagedProject({ ...projForm, stack }, editingProject?.id);
       playChime();
-      showToast(editingProject ? 'Project updated' : 'Project added to Firestore');
+      showToast(editingProject ? 'Project updated live' : 'Project published live');
       setProjectModalOpen(false);
       await loadAll();
     } catch (err) {
@@ -315,289 +446,390 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
     }
   };
 
-  const handleDeleteProject = async (proj: ManagedProjectRecord) => {
+  const handleDeleteProject = async (project: ManagedProjectRecord) => {
     try {
-      await deleteManagedProject(proj.id, proj.name);
+      await deleteManagedProject(project.id, project.name);
       playTick();
-      showToast(`Removed ${proj.name}`);
+      showToast(`Deleted ${project.name}`);
       await loadAll();
     } catch (err) {
       setErrorBanner(err instanceof Error ? err.message : 'Could not delete project.');
     }
   };
 
-  // Explicit one-time migration of browser-saved briefs into Firestore
+  const handleToggleProjectPublish = async (project: ManagedProjectRecord) => {
+    try {
+      await saveManagedProject(
+        {
+          name: project.name,
+          subtitle: project.subtitle,
+          category: project.category,
+          group: project.group,
+          status: project.status,
+          year: project.year,
+          summary: project.summary,
+          stack: project.stack,
+          liveUrl: project.liveUrl,
+          repoUrl: project.repoUrl,
+          published: !project.published,
+          featured: project.featured,
+        },
+        project.id
+      );
+      playPop();
+      showToast(project.published ? 'Moved to draft' : 'Published live');
+      await loadAll();
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : 'Could not update project visibility.');
+    }
+  };
+
+  const handleSaveSettings = async (next: SiteSettings) => {
+    setSavingSettings(true);
+    try {
+      await saveSiteSettings(next);
+      setSiteSettings(next);
+      playChime();
+      showToast('Live portfolio settings saved');
+      if (next.githubUsername !== siteSettings.githubUsername) {
+        void loadGitHub(next.githubUsername, true);
+      }
+      await loadAll();
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : 'Could not save settings.');
+    } finally {
+      setSavingSettings(false);
+    }
+  };
+
+  const handleSaveCv = async (next: CvConfig) => {
+    setSavingCv(true);
+    try {
+      await saveCvConfig(next);
+      setCvConfig(next);
+      playChime();
+      showToast('Live CV saved to Firestore');
+      await loadAll();
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : 'Could not save CV.');
+    } finally {
+      setSavingCv(false);
+    }
+  };
+
   const handleSyncLocalBriefs = async () => {
+    if (syncingLocal) return;
+    setSyncingLocal(true);
     try {
       const raw = window.localStorage.getItem(LOCAL_BRIEFS_KEY);
       if (!raw) {
-        showToast('No local briefs found to sync');
+        showToast('No local briefs found to sync.');
         return;
       }
-      const parsed = JSON.parse(raw);
-      if (!Array.isArray(parsed) || parsed.length === 0) {
-        showToast('No local briefs found to sync');
-        return;
-      }
+      const parsed = JSON.parse(raw) as Array<{
+        id: string;
+        projectType: string;
+        features: string[];
+        timeline: string;
+        budget: string;
+        referenceProject?: string;
+        summary: string;
+        name: string;
+        email: string;
+        organization: string;
+        phone: string;
+        contactMethod: 'Email' | 'WhatsApp / Phone' | 'Either';
+      }>;
       const existingCodes = new Set(briefs.map((b) => b.briefCode));
       let synced = 0;
-      for (const item of parsed.slice(0, 10)) {
-        const code = String(item.id ?? '');
-        if (!code || existingCodes.has(code)) continue;
+      for (const item of parsed) {
+        if (existingCodes.has(item.id)) continue;
         await submitProjectBriefToFirestore({
-          briefCode: code,
-          projectType: String(item.projectType ?? 'Website'),
-          features: Array.isArray(item.features) ? item.features.map(String) : [],
-          timeline: String(item.timeline ?? 'Standard'),
-          budget: String(item.budget ?? "Let's Discuss"),
-          referenceProject: item.referenceProject ? String(item.referenceProject) : '',
-          summary: String(item.summary ?? ''),
-          clientName: String(item.name ?? 'Client'),
-          clientEmail: String(item.email ?? ''),
-          organization: String(item.organization ?? ''),
-          phone: String(item.phone ?? ''),
-          contactMethod:
-            item.contactMethod === 'WhatsApp / Phone' || item.contactMethod === 'Either'
-              ? item.contactMethod
-              : 'Email',
+          briefCode: item.id,
+          projectType: item.projectType || 'Web Project',
+          features: Array.isArray(item.features) ? item.features : [],
+          timeline: item.timeline || 'Standard',
+          budget: item.budget || "Let's Discuss",
+          referenceProject: item.referenceProject,
+          summary: item.summary || '',
+          clientName: item.name || 'Client',
+          clientEmail: item.email || 'client@example.com',
+          organization: item.organization || '',
+          phone: item.phone || '',
+          contactMethod: item.contactMethod || 'Email',
         });
         synced += 1;
       }
       playChime();
-      showToast(synced > 0 ? `Synced ${synced} local brief(s) to cloud` : 'All local briefs already synced');
+      showToast(
+        synced > 0 ? `Synced ${synced} local brief${synced === 1 ? '' : 's'}` : 'All local briefs already synced'
+      );
       await loadAll();
-    } catch {
-      setErrorBanner('Failed to sync local briefs.');
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : 'Sync failed.');
+    } finally {
+      setSyncingLocal(false);
     }
   };
 
   const handleExportCsv = () => {
-    playPress();
-    const header = ['Code', 'Client', 'Email', 'Type', 'Timeline', 'Budget', 'Status', 'Priority'];
-    const rows = briefs.map((b) => [
-      b.briefCode,
-      b.clientName,
-      b.clientEmail,
-      b.projectType,
-      b.timeline,
-      b.budget,
-      b.status,
-      b.priority,
-    ]);
-    const csv = [header, ...rows]
-      .map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(','))
-      .join('\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    playPop();
+    const header = [
+      'Brief Code',
+      'Client Name',
+      'Email',
+      'Organization',
+      'Type',
+      'Timeline',
+      'Budget',
+      'Status',
+      'Priority',
+      'Submitted',
+    ];
+    const rows = briefs.map((b) =>
+      [
+        b.briefCode,
+        b.clientName,
+        b.clientEmail,
+        b.organization,
+        b.projectType,
+        b.timeline,
+        b.budget,
+        b.status,
+        b.priority,
+        new Date(b.createdAtMs).toISOString(),
+      ]
+        .map((val) => `"${String(val).replace(/"/g, '""')}"`)
+        .join(',')
+    );
+    const blob = new Blob([[header.join(','), ...rows].join('\n')], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
     a.download = `praisetechzw-briefs-${new Date().toISOString().slice(0, 10)}.csv`;
-    document.body.appendChild(a);
     a.click();
-    a.remove();
     URL.revokeObjectURL(url);
     showToast('Exported briefs CSV');
   };
 
-  // Real computed metrics from Firestore + bundled portfolio
+  const copyContactEmail = async () => {
+    try {
+      await navigator.clipboard.writeText(siteSettings.contactEmail);
+    } catch {
+      // Ignore restricted clipboard
+    }
+    setCopiedEmail(true);
+    playChime();
+    window.setTimeout(() => setCopiedEmail(false), 1800);
+  };
+
+  // Derived metrics
   const counts = useMemo(() => {
     const newCount = briefs.filter((b) => b.status === 'new').length;
     const reviewingCount = briefs.filter((b) => b.status === 'reviewing').length;
-    const inProgressCount = briefs.filter((b) => b.status === 'in_progress').length;
+    const activeCount = briefs.filter((b) => b.status === 'in_progress').length;
     const completedCount = briefs.filter((b) => b.status === 'completed').length;
     const urgentCount = briefs.filter((b) => b.priority === 'urgent' || b.priority === 'high').length;
-    const totalProjects = PROJECTS.length + managedProjects.length;
-    const liveProjects =
-      PROJECTS.filter((p) => p.status === 'Live' || p.status === 'Release').length +
-      managedProjects.filter((p) => p.status === 'Live' || p.status === 'Release').length;
-    const activeTotal = newCount + reviewingCount + inProgressCount;
+    const totalPageViews = trafficEvents.filter((e) => e.type === 'page_view').length;
+    const totalProjectViews = trafficEvents.filter((e) => e.type === 'project_open').length;
+    const liveCloudCount = managedProjects.filter((p) => p.published).length;
     return {
       newCount,
       reviewingCount,
-      inProgressCount,
+      activeCount,
       completedCount,
       urgentCount,
-      totalBriefs: briefs.length,
-      activeTotal,
-      totalProjects,
-      liveProjects,
+      totalPageViews,
+      totalProjectViews,
+      liveCloudCount,
     };
-  }, [briefs, managedProjects]);
+  }, [briefs, trafficEvents, managedProjects]);
 
-  // Segmented pill bar percentages (real ratios with sensible visual floor when empty)
   const segments = useMemo(() => {
-    const total = counts.newCount + counts.reviewingCount + counts.inProgressCount + counts.completedCount;
-    if (total === 0) {
-      // Fall back to real portfolio category split so the signature bar is always truthful & vivid
-      const apps = PROJECTS.filter((p) => p.category === 'Apps').length;
-      const web = PROJECTS.filter((p) => p.category === 'Web').length;
-      const games = PROJECTS.filter((p) => p.category === 'Games').length;
-      const ai = PROJECTS.filter((p) => p.category === 'AI').length;
-      const pt = PROJECTS.length || 1;
-      return [
-        { label: 'Web Builds', pct: Math.round((web / pt) * 100), count: web, style: 'pink' as const },
-        { label: 'Apps', pct: Math.round((apps / pt) * 100), count: apps, style: 'white' as const },
-        { label: 'Games', pct: Math.round((games / pt) * 100), count: games, style: 'slate' as const },
-        { label: 'AI Tools', pct: Math.max(8, Math.round((ai / pt) * 100)), count: ai, style: 'hatch' as const },
-      ];
-    }
+    const totalItems =
+      Math.max(
+        1,
+        counts.totalPageViews +
+          briefs.length +
+          managedProjects.length +
+          (ghSnapshot?.repos.length ?? 0)
+      );
+    const pct = (n: number) => Math.max(12, Math.round((n / totalItems) * 100));
     return [
-      { label: 'New Briefs', pct: Math.round((counts.newCount / total) * 100), count: counts.newCount, style: 'pink' as const },
-      { label: 'Reviewing', pct: Math.round((counts.reviewingCount / total) * 100), count: counts.reviewingCount, style: 'white' as const },
-      { label: 'In Progress', pct: Math.round((counts.inProgressCount / total) * 100), count: counts.inProgressCount, style: 'slate' as const },
-      { label: 'Completed', pct: Math.round((counts.completedCount / total) * 100), count: counts.completedCount, style: 'hatch' as const },
+      { label: 'Traffic views', count: counts.totalPageViews, pct: pct(counts.totalPageViews), style: 'pink' as const },
+      { label: 'Client briefs', count: briefs.length, pct: pct(briefs.length), style: 'white' as const },
+      { label: 'Cloud builds', count: managedProjects.length, pct: pct(managedProjects.length), style: 'slate' as const },
+      { label: 'GitHub repos', count: ghSnapshot?.repos.length ?? 0, pct: pct(ghSnapshot?.repos.length ?? 0), style: 'hatch' as const },
     ];
-  }, [counts]);
+  }, [counts, briefs.length, managedProjects.length, ghSnapshot]);
 
-  // Dual-spline frequency chart computed from real brief & activity timestamps
   const frequencyData = useMemo(() => {
-    const now = Date.now();
-    const bucketCount = timeRange === '7d' ? 7 : timeRange === '30d' ? 6 : 6;
-    const spanMs =
-      timeRange === '7d'
-        ? 24 * 60 * 60 * 1000
-        : timeRange === '30d'
-        ? 5 * 24 * 60 * 60 * 1000
-        : 60 * 24 * 60 * 60 * 1000;
-
-    return Array.from({ length: bucketCount }).map((_, idx) => {
-      const end = now - (bucketCount - 1 - idx) * spanMs;
-      const start = end - spanMs;
-      const d = new Date(end);
-      const label =
-        timeRange === '12m'
-          ? d.toLocaleDateString(undefined, { month: 'short' })
-          : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
-      const bCount = briefs.filter((b) => b.createdAtMs >= start && b.createdAtMs <= end).length;
-      const lCount = logs.filter((l) => l.createdAtMs >= start && l.createdAtMs <= end).length;
-      return {
-        label,
-        briefs: bCount,
-        activity: lCount,
-      };
-    });
-  }, [briefs, logs, timeRange]);
-
-  const categoryBreakdown = useMemo(() => {
-    const all = [...PROJECTS, ...managedProjects];
-    const cats: Array<{ name: string; count: number; color: string }> = [
-      { name: 'Web', count: 0, color: '#3B6BFF' },
-      { name: 'Apps', count: 0, color: '#E6327C' },
-      { name: 'Games', count: 0, color: '#22C55E' },
-      { name: 'AI', count: 0, color: '#A855F7' },
-    ];
-    for (const p of all) {
-      const found = cats.find((c) => c.name === p.category);
-      if (found) found.count += 1;
+    const map = new Map<string, { label: string; views: number; briefs: number }>();
+    const now = new Date();
+    if (timeRange === '12m') {
+      for (let i = 11; i >= 0; i--) {
+        const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+        const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+        map.set(key, { label: d.toLocaleDateString('en-US', { month: 'short' }), views: 0, briefs: 0 });
+      }
+      trafficEvents
+        .filter((e) => e.type === 'page_view')
+        .forEach((ev) => {
+          const slot = map.get(ev.dayKey.slice(0, 7));
+          if (slot) slot.views += 1;
+        });
+      briefs.forEach((b) => {
+        const d = new Date(b.createdAtMs);
+        const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+        const slot = map.get(key);
+        if (slot) slot.briefs += 1;
+      });
+    } else {
+      const days = timeRange === '7d' ? 7 : 10;
+      for (let i = days - 1; i >= 0; i--) {
+        const d = new Date(now);
+        d.setDate(now.getDate() - i);
+        const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
+          d.getDate()
+        ).padStart(2, '0')}`;
+        map.set(key, {
+          label: d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
+          views: 0,
+          briefs: 0,
+        });
+      }
+      trafficEvents
+        .filter((e) => e.type === 'page_view')
+        .forEach((ev) => {
+          const slot = map.get(ev.dayKey);
+          if (slot) slot.views += 1;
+        });
+      briefs.forEach((b) => {
+        const d = new Date(b.createdAtMs);
+        const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
+          d.getDate()
+        ).padStart(2, '0')}`;
+        const slot = map.get(key);
+        if (slot) slot.briefs += 1;
+      });
     }
-    return cats;
-  }, [managedProjects]);
+    return Array.from(map.values());
+  }, [trafficEvents, briefs, timeRange]);
 
   const filteredBriefs = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    const list = briefs.filter((b) => {
-      if (briefFilter !== 'all' && b.status !== briefFilter) return false;
-      if (!q) return true;
-      return [b.briefCode, b.clientName, b.clientEmail, b.projectType, b.organization, b.summary]
-        .join(' ')
-        .toLowerCase()
-        .includes(q);
-    });
-    return [...list].sort((a, b) =>
-      briefSort === 'newest' ? b.createdAtMs - a.createdAtMs : a.createdAtMs - b.createdAtMs
+    return briefs
+      .filter((b) => (briefFilter === 'all' ? true : b.status === briefFilter))
+      .filter((b) => {
+        if (!q) return true;
+        return (
+          b.clientName.toLowerCase().includes(q) ||
+          b.clientEmail.toLowerCase().includes(q) ||
+          b.briefCode.toLowerCase().includes(q) ||
+          b.projectType.toLowerCase().includes(q) ||
+          b.summary.toLowerCase().includes(q)
+        );
+      })
+      .sort((a, b) =>
+        briefSort === 'newest' ? b.createdAtMs - a.createdAtMs : a.createdAtMs - b.createdAtMs
+      );
+  }, [briefs, briefFilter, searchQuery, briefSort]);
+
+  const importedRepoUrls = useMemo(() => {
+    return new Set(
+      managedProjects.map((p) => p.repoUrl?.toLowerCase() ?? '').filter(Boolean)
     );
-  }, [briefs, briefFilter, briefSort, searchQuery]);
+  }, [managedProjects]);
 
-  // Bubble chart percentages (overlapping proportional circles like reference image)
   const bubbles = useMemo(() => {
-    const total = briefs.length;
-    if (total === 0) {
-      const pt = PROJECTS.length + managedProjects.length || 1;
-      const web = categoryBreakdown.find((c) => c.name === 'Web')?.count ?? 0;
-      const apps = categoryBreakdown.find((c) => c.name === 'Apps')?.count ?? 0;
-      const other = Math.max(0, pt - web - apps);
-      return {
-        primary: { label: 'Web', pct: Math.round((web / pt) * 100) },
-        secondary: { label: 'Apps', pct: Math.round((apps / pt) * 100) },
-        tertiary: { label: 'Other', pct: Math.round((other / pt) * 100) },
-      };
-    }
-    return {
-      primary: { label: 'New', pct: Math.round((counts.newCount / total) * 100) },
-      secondary: { label: 'Reviewing', pct: Math.round((counts.reviewingCount / total) * 100) },
-      tertiary: { label: 'Active', pct: Math.round((counts.inProgressCount / total) * 100) },
-    };
-  }, [briefs.length, categoryBreakdown, counts, managedProjects.length]);
+    const total = Math.max(1, counts.totalPageViews + counts.totalProjectViews + briefs.length);
+    const vPct = Math.round((counts.totalPageViews / total) * 100);
+    const pPct = Math.round((counts.totalProjectViews / total) * 100);
+    const bPct = Math.max(0, 100 - vPct - pPct);
+    return { vPct, pPct, bPct };
+  }, [counts, briefs.length]);
 
-  const greetingName = user?.displayName?.split(' ')[0] || 'Praise';
+  const displayName = user?.displayName?.split(' ')[0] || 'Praise';
 
-  // ───────────────────────────────────────────────────────────────
-  // Auth Gate (Clean Obsidian Sign-In Screen)
-  // ───────────────────────────────────────────────────────────────
+  const navItems: Array<{ id: AdminTab; label: string; Icon: React.FC<{ className?: string }> }> = [
+    { id: 'overview', label: 'Overview', Icon: BarChart3 },
+    { id: 'traffic', label: 'Traffic', Icon: Eye },
+    { id: 'briefs', label: 'Briefs', Icon: Inbox },
+    { id: 'portfolio', label: 'Portfolio', Icon: Layers },
+    { id: 'cv', label: 'CV', Icon: FileText },
+    { id: 'github', label: 'GitHub', Icon: Github },
+    { id: 'seo', label: 'SEO', Icon: Settings2 },
+    { id: 'activity', label: 'Activity', Icon: ActivityIcon },
+  ];
+
+  // Auth loading state
   if (!authReady || adminChecking) {
     return (
-      <div className="min-h-screen bg-[#0D0D12] text-white flex items-center justify-center p-6">
-        <div className="flex flex-col items-center gap-3">
-          <BrandMark size={48} />
-          <p className="type-meta text-white/60">Checking admin session…</p>
-        </div>
+      <div className="min-h-screen bg-[#131318] text-white flex flex-col items-center justify-center p-6">
+        <BrandMark size={46} />
+        <p className="mt-4 text-sm text-white/60">Checking admin access...</p>
       </div>
     );
   }
 
+  // Sign-in / Unauthorized Gate
   if (!user || !isAdmin) {
     return (
-      <div className="min-h-screen bg-[#0D0D12] text-white flex items-center justify-center p-6">
-        <motion.div
-          initial={{ opacity: 0, y: 16, scale: 0.98 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          className="w-full max-w-[440px] rounded-[28px] border border-white/[0.09] bg-[#16161E] p-8 shadow-[0_28px_80px_rgba(0,0,0,0.75)]"
-        >
+      <div className="min-h-screen bg-[#131318] text-white flex items-center justify-center p-6">
+        <div className="w-full max-w-md rounded-[32px] bg-[#1C1C24] border border-white/[0.08] p-8 shadow-[0_30px_80px_rgba(0,0,0,0.65)]">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
               <BrandMark size={38} />
               <div>
-                <p className="font-display text-lg font-extrabold leading-none">PraiseTechzw</p>
-                <p className="type-meta text-white/50 mt-1">Admin Console</p>
+                <p className="font-display text-lg font-bold tracking-tight">PraiseTechzw</p>
+                <p className="text-[11px] text-white/50">Portfolio Admin Console</p>
               </div>
             </div>
-            <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-white/[0.06] border border-white/10 text-[#3B6BFF]">
-              <ShieldCheck className="h-4.5 w-4.5" aria-hidden="true" />
-            </span>
+            <button
+              type="button"
+              onClick={onExit}
+              className="inline-flex h-9 items-center gap-1.5 rounded-full bg-white/[0.06] px-3.5 text-xs font-medium text-white/80 hover:bg-white/[0.12] hover:text-white transition-colors"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Site</span>
+            </button>
           </div>
 
-          <h1 className="mt-7 font-display text-2xl font-extrabold tracking-tight">
-            {user ? 'Access restricted' : 'Sign in to dashboard'}
-          </h1>
-          <p className="mt-2 font-sans text-sm leading-relaxed text-white/65">
-            {user
-              ? `Signed in as ${user.email}, which does not have admin access to this workspace. Sign in with the authorized admin Google account.`
-              : `Manage client project briefs, portfolio builds, and live activity backed by Firebase Firestore. Only verified admin accounts (${BOOTSTRAPPED_ADMIN_EMAIL}) can access this console.`}
-          </p>
+          <div className="mt-8">
+            <div className="inline-flex items-center gap-2 rounded-full bg-[#2563EB]/15 border border-[#2563EB]/30 px-3 py-1 text-[11px] font-semibold text-[#60A5FA]">
+              <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Protected Workspace</span>
+            </div>
+            <h1 className="mt-4 font-display text-2xl font-bold tracking-tight">
+              {user ? 'Access restricted' : 'Sign in to manage portfolio'}
+            </h1>
+            <p className="mt-2 text-sm leading-relaxed text-white/60">
+              {user
+                ? `Signed in as ${user.email}. Only the verified portfolio owner (${BOOTSTRAPPED_ADMIN_EMAIL}) can access briefs, traffic, GitHub imports, and live site settings.`
+                : 'Sign in with your authorized Google account to manage client briefs, live traffic, GitHub repositories, projects, and SEO settings.'}
+            </p>
+          </div>
 
           {authError && (
-            <div
-              role="alert"
-              className="mt-4 flex items-start justify-between gap-2 rounded-2xl border border-rose-500/35 bg-rose-500/12 px-4 py-3 text-xs text-rose-200"
-            >
+            <div className="mt-5 rounded-2xl border border-rose-400/30 bg-rose-500/10 px-4 py-3 text-xs text-rose-200 flex items-start justify-between gap-2">
               <span>{authError}</span>
               <button type="button" onClick={clearAuthError} aria-label="Dismiss error">
-                <X className="h-3.5 w-3.5" />
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
             </div>
           )}
 
-          <div className="mt-6 flex flex-col gap-2.5">
+          <div className="mt-7 space-y-3">
             {!user ? (
               <button
                 type="button"
                 onClick={() => {
                   playPress();
-                  signInWithGoogle();
+                  void signInWithGoogle();
                 }}
-                className="flex w-full items-center justify-center gap-2.5 rounded-full bg-white px-5 py-3 font-sans text-sm font-semibold text-[#111116] hover:bg-white/90 transition-colors"
+                className="w-full inline-flex h-11 items-center justify-center gap-2.5 rounded-full bg-[#2563EB] text-sm font-semibold text-white hover:bg-[#1D4ED8] transition-colors"
               >
-                <Sparkles className="h-4 w-4 text-[#2563EB]" aria-hidden="true" />
+                <ShieldCheck className="h-4 w-4" aria-hidden="true" />
                 <span>Continue with Google</span>
               </button>
             ) : (
@@ -605,97 +837,87 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
                 type="button"
                 onClick={() => {
                   playTick();
-                  signOutUser();
+                  void signOutUser();
                 }}
-                className="flex w-full items-center justify-center gap-2 rounded-full bg-[#E6327C] px-5 py-3 font-sans text-sm font-semibold text-white hover:bg-[#cf246a] transition-colors"
+                className="w-full inline-flex h-11 items-center justify-center gap-2 rounded-full bg-white text-sm font-semibold text-[#111116] hover:bg-white/90 transition-colors"
               >
                 <LogOut className="h-4 w-4" aria-hidden="true" />
                 <span>Sign out &amp; switch account</span>
               </button>
             )}
-
-            <button
-              type="button"
-              onClick={() => {
-                playTick();
-                onExit();
-              }}
-              className="flex w-full items-center justify-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-5 py-3 font-sans text-sm font-semibold text-white/80 hover:bg-white/[0.08] hover:text-white transition-colors"
-            >
-              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-              <span>Back to Portfolio</span>
-            </button>
           </div>
-        </motion.div>
+        </div>
       </div>
     );
   }
 
-  // ───────────────────────────────────────────────────────────────
-  // Authenticated Dark Bento Admin Dashboard (Inspired by Reference)
-  // ───────────────────────────────────────────────────────────────
   return (
-    <div className="min-h-screen bg-[#0D0D12] text-white font-sans antialiased">
-      <div className="mx-auto max-w-[1380px] px-4 sm:px-6 lg:px-8 py-5 sm:py-6">
-        {/* Top Bar matching Reference */}
-        <header className="flex flex-wrap items-center justify-between gap-4 pb-6">
-          <div className="flex items-center gap-3">
-            <BrandMark size={34} />
-            <span className="font-display text-lg font-extrabold tracking-tight text-white">
-              PraiseTechzw
-            </span>
+    <div className="min-h-screen bg-[#131318] text-white font-sans antialiased">
+      <div className="mx-auto max-w-[1400px] px-4 sm:px-6 lg:px-8 py-5 sm:py-6 space-y-6">
+        {/* Top Bar matching reference capsule navigation */}
+        <header className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3 shrink-0">
+            <button
+              type="button"
+              onClick={onExit}
+              className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[#1C1C24] border border-white/[0.08] text-white/75 hover:text-white hover:border-white/20 transition-colors"
+              aria-label="Back to public portfolio"
+              title="Back to portfolio"
+            >
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            </button>
+            <div className="flex items-center gap-2.5">
+              <BrandMark size={30} />
+              <span className="font-display text-lg font-bold tracking-tight text-white whitespace-nowrap">
+                PraiseTechzw
+              </span>
+            </div>
           </div>
 
-          {/* Centered Recessed Pill Tab Bar */}
           <nav
-            aria-label="Admin dashboard navigation"
-            className="order-3 w-full md:order-2 md:w-auto flex items-center justify-between sm:justify-center gap-1 overflow-x-auto rounded-full border border-white/[0.07] bg-[#16161E] p-1"
+            aria-label="Admin navigation"
+            className="order-3 lg:order-2 w-full lg:w-auto overflow-x-auto no-scrollbar"
           >
-            {(
-              [
-                { id: 'overview', label: 'Overview' },
-                { id: 'briefs', label: 'Briefs' },
-                { id: 'projects', label: 'Projects' },
-                { id: 'metrics', label: 'Metrics' },
-                { id: 'activity', label: 'Activity' },
-              ] as Array<{ id: AdminTab; label: string }>
-            ).map((item) => {
-              const active = tab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => {
-                    playTick();
-                    setTab(item.id);
-                  }}
-                  className={`relative rounded-full px-4 sm:px-5 py-2 text-xs sm:text-[13px] font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                    active ? 'text-white' : 'text-white/55 hover:text-white'
-                  }`}
-                >
-                  {active && (
-                    <motion.span
-                      layoutId="admin-nav-pill"
-                      transition={{ type: 'spring', stiffness: 460, damping: 32 }}
-                      className="absolute inset-0 rounded-full bg-[#32323F]"
-                    />
-                  )}
-                  <span className="relative z-10">{item.label}</span>
-                </button>
-              );
-            })}
+            <div className="inline-flex items-center gap-1 rounded-full bg-[#1C1C24] border border-white/[0.06] p-1 min-w-max">
+              {navItems.map((item) => {
+                const active = tab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      playTick();
+                      setTab(item.id);
+                    }}
+                    className={`relative inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                      active ? 'text-white' : 'text-white/55 hover:text-white'
+                    }`}
+                  >
+                    {active && (
+                      <motion.span
+                        layoutId="admin-nav-pill"
+                        transition={{ type: 'spring', stiffness: 460, damping: 34 }}
+                        className="absolute inset-0 rounded-full bg-[#2E2E3A]"
+                        aria-hidden="true"
+                      />
+                    )}
+                    <item.Icon className="relative z-10 h-3.5 w-3.5" aria-hidden="true" />
+                    <span className="relative z-10">{item.label}</span>
+                  </button>
+                );
+              })}
+            </div>
           </nav>
 
-          {/* Right Utility Cluster */}
-          <div className="order-2 md:order-3 flex items-center gap-2">
+          <div className="order-2 lg:order-3 flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => {
                 playTick();
                 setShowSearchBar((s) => !s);
               }}
-              aria-label="Toggle dashboard search"
-              className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-white/[0.08] bg-[#16161E] text-white/75 hover:text-white transition-colors"
+              aria-label="Toggle search"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[#1C1C24] border border-white/[0.08] text-white/75 hover:text-white transition-colors"
             >
               <Search className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -703,45 +925,38 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
               type="button"
               onClick={() => {
                 playTick();
-                setTab('briefs');
+                void loadAll();
               }}
-              aria-label={`${counts.newCount} new briefs`}
-              className="relative inline-flex h-10 w-10 items-center justify-center rounded-full border border-white/[0.08] bg-[#16161E] text-white/75 hover:text-white transition-colors"
+              aria-label="Refresh dashboard data"
+              title="Refresh data"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[#1C1C24] border border-white/[0.08] text-white/75 hover:text-white transition-colors"
             >
-              <Bell className="h-4 w-4" aria-hidden="true" />
-              {counts.newCount > 0 && (
-                <span className="absolute right-2.5 top-2.5 h-2 w-2 rounded-full bg-[#E6327C]" />
-              )}
+              <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
             </button>
             <button
               type="button"
               onClick={() => {
                 playTick();
-                onExit();
+                void signOutUser();
               }}
-              aria-label="Back to portfolio"
-              title="Back to portfolio"
-              className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-[#16161E] px-3.5 py-2 text-xs font-semibold text-white/75 hover:text-white transition-colors"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Site</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                playTick();
-                signOutUser();
-              }}
+              aria-label="Sign out"
               title="Sign out"
-              aria-label="Sign out of admin console"
-              className="relative h-10 w-10 overflow-hidden rounded-full border-2 border-[#FBBF24] bg-[#262632] flex items-center justify-center text-xs font-bold text-white"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[#1C1C24] border border-white/[0.08] text-white/75 hover:text-rose-300 transition-colors"
             >
-              {user.photoURL ? (
-                <img src={user.photoURL} alt={greetingName} className="h-full w-full object-cover" />
-              ) : (
-                getInitials(user.displayName ?? user.email ?? 'PM')
-              )}
+              <LogOut className="h-4 w-4" aria-hidden="true" />
             </button>
+            {user.photoURL ? (
+              <img
+                src={user.photoURL}
+                alt={user.displayName || 'Admin profile'}
+                referrerPolicy="no-referrer"
+                className="h-9 w-9 rounded-full object-cover ring-2 ring-amber-400/70"
+              />
+            ) : (
+              <div className="flex h-9 w-9 items-center justify-center rounded-full bg-amber-400 text-[#131318] text-xs font-bold">
+                {getInitials(user.displayName || 'Praise Masunga')}
+              </div>
+            )}
           </div>
         </header>
 
@@ -749,166 +964,181 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
         <AnimatePresence>
           {showSearchBar && (
             <motion.div
-              initial={{ opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: 'auto' }}
-              exit={{ opacity: 0, height: 0 }}
-              className="overflow-hidden mb-5"
+              initial={{ opacity: 0, y: -6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.16 }}
+              className="flex items-center gap-2 rounded-full bg-[#1C1C24] border border-white/[0.1] px-4 py-2"
             >
-              <div className="relative">
-                <Search className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-white/45" />
-                <input
-                  type="search"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search briefs, clients, or projects…"
-                  className="w-full rounded-2xl border border-white/[0.1] bg-[#16161E] py-3 pl-11 pr-10 text-sm text-white placeholder:text-white/40 focus:border-[#3B6BFF] focus:outline-none"
-                />
-                {searchQuery && (
-                  <button
-                    type="button"
-                    onClick={() => setSearchQuery('')}
-                    aria-label="Clear search"
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-white/50 hover:text-white"
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
-                )}
-              </div>
+              <Search className="h-4 w-4 text-white/45" aria-hidden="true" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  if (tab === 'overview' && e.target.value.trim()) {
+                    setTab('briefs');
+                  }
+                }}
+                placeholder="Search briefs, clients, codes, or projects..."
+                autoFocus
+                className="flex-1 bg-transparent text-sm text-white placeholder:text-white/40 focus:outline-none"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  className="text-xs text-white/50 hover:text-white"
+                >
+                  Clear
+                </button>
+              )}
             </motion.div>
           )}
         </AnimatePresence>
 
-        {/* Status / Error Banners */}
+        {/* Error & Toast Alerts */}
         {errorBanner && (
-          <div className="mb-5 flex items-center justify-between gap-3 rounded-2xl border border-rose-500/35 bg-rose-500/10 px-4 py-3 text-xs text-rose-200">
+          <div className="flex items-center justify-between gap-3 rounded-2xl border border-rose-400/30 bg-rose-500/10 px-4 py-3 text-xs text-rose-200">
             <span>{errorBanner}</span>
-            <button type="button" onClick={() => setErrorBanner(null)} aria-label="Dismiss error">
-              <X className="h-4 w-4" />
+            <button type="button" onClick={() => setErrorBanner(null)} aria-label="Dismiss alert">
+              <X className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
         )}
 
-        {/* Greeting + Segmented Pill Progress Bar + 3 Hero KPI Numbers */}
-        <section className="flex flex-col gap-6 pb-6 lg:flex-row lg:items-end lg:justify-between">
-          <div className="flex-1 max-w-[600px]">
-            <h1 className="font-display text-3xl sm:text-[38px] font-bold tracking-tight leading-tight">
-              Welcome in,{' '}
-              <span className="text-white/50 font-semibold">{greetingName}</span>
-            </h1>
+        <AnimatePresence>
+          {toast && (
+            <motion.div
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 12 }}
+              className="fixed bottom-6 right-6 z-50 rounded-full bg-white text-[#111116] px-4 py-2.5 text-xs font-semibold shadow-2xl"
+            >
+              {toast}
+            </motion.div>
+          )}
+        </AnimatePresence>
 
-            {/* Segmented Horizontal Progress Pill Bar */}
-            <div className="mt-5 grid grid-cols-12 gap-2">
-              {segments.map((seg, idx) => {
-                const spanClass =
-                  idx === 0
-                    ? 'col-span-3'
-                    : idx === 1
-                    ? 'col-span-3'
-                    : idx === 2
-                    ? 'col-span-4'
-                    : 'col-span-2';
-                const pillStyle =
-                  seg.style === 'pink'
-                    ? 'bg-[#E6327C] text-white'
-                    : seg.style === 'white'
-                    ? 'bg-white text-[#111116]'
-                    : seg.style === 'slate'
-                    ? 'bg-[#3A3A48] text-white'
-                    : 'text-white/90 border border-white/10';
-                return (
-                  <div key={seg.label} className={spanClass}>
-                    <p className="mb-1.5 truncate text-[11px] font-medium text-white/60">
-                      {seg.label}
-                    </p>
-                    <div
-                      style={seg.style === 'hatch' ? HATCH_BG : undefined}
-                      className={`flex h-9 items-center rounded-full px-3 text-xs font-semibold tabular-nums ${pillStyle}`}
-                    >
-                      {seg.pct}%
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* 3 Giant Right-Side Numeric KPIs */}
-          <div className="flex flex-wrap items-end gap-7 sm:gap-10">
-            {[
-              {
-                value: counts.totalBriefs,
-                badge: `+${counts.newCount}`,
-                badgeTone: 'text-[#16A34A]',
-                dot: 'bg-[#22C55E]',
-                label: 'Project briefs',
-              },
-              {
-                value: counts.totalProjects,
-                badge: `${counts.liveProjects}`,
-                badgeTone: 'text-[#16A34A]',
-                dot: 'bg-[#22C55E]',
-                label: 'Portfolio builds',
-              },
-              {
-                value: TECHNOLOGIES.length,
-                badge: `${counts.activeTotal}`,
-                badgeTone: 'text-[#E6327C]',
-                dot: 'bg-[#E6327C]',
-                label: 'Active stack',
-              },
-            ].map((kpi) => (
-              <div key={kpi.label} className="min-w-[92px]">
-                <div className="flex items-start gap-1.5">
-                  <span className="relative mt-2 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white text-[10px] font-bold tabular-nums shadow-md">
-                    <span className={`absolute -top-0.5 -left-0.5 h-2.5 w-2.5 rounded-full ${kpi.dot}`} />
-                    <span className={kpi.badgeTone}>{kpi.badge}</span>
-                  </span>
-                  <span className="font-display text-4xl sm:text-[46px] font-light leading-none tracking-tight text-white tabular-nums">
-                    {kpi.value}
-                  </span>
-                </div>
-                <p className="mt-1.5 text-xs text-white/55">{kpi.label}</p>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        {/* ─────────────────────────────────────────────────────────── */}
-        {/* OVERVIEW TAB — Faithful Dark Bento Grid Layout             */}
-        {/* ─────────────────────────────────────────────────────────── */}
+        {/* ═══════════════════════ OVERVIEW ═══════════════════════ */}
         {tab === 'overview' && (
-          <div className="space-y-4">
-            {/* Middle Bento Row (Summary | Dual-Spline Chart | Cobalt Blue Spotlight Card) */}
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-              {/* Summary + Frequency Combined Glass Panel */}
-              <div className="lg:col-span-9 grid grid-cols-1 md:grid-cols-[240px_minmax(0,1fr)] overflow-hidden rounded-[26px] border border-white/[0.08] bg-[#17171E]">
-                {/* Left: Summary Status Rows */}
-                <div className="flex flex-col justify-between border-b border-white/[0.07] md:border-b-0 md:border-r p-5">
+          <div className="space-y-6">
+            {/* Greeting + Segmented Pill Bar + 3 Giant KPI Counters */}
+            <div className="flex flex-col xl:flex-row xl:items-end justify-between gap-6">
+              <div className="flex-1 min-w-0">
+                <h1 className="font-display text-3xl sm:text-4xl font-semibold tracking-tight text-white">
+                  Welcome in, <span className="text-white/45">{displayName}</span>
+                </h1>
+
+                <div className="mt-5 grid grid-cols-2 sm:grid-cols-4 gap-2 max-w-2xl">
+                  {segments.map((seg) => (
+                    <div key={seg.label} className="space-y-1.5">
+                      <span className="block text-[11px] font-medium text-white/55 truncate">
+                        {seg.label}
+                      </span>
+                      <div
+                        className={`h-8 rounded-full px-3 flex items-center justify-between text-[11px] font-semibold tabular-nums ${
+                          seg.style === 'pink'
+                            ? 'bg-[#E6327C] text-white'
+                            : seg.style === 'white'
+                              ? 'bg-white text-[#111116]'
+                              : seg.style === 'slate'
+                                ? 'bg-[#343442] text-white/90'
+                                : 'text-white/80'
+                        }`}
+                        style={seg.style === 'hatch' ? HATCH_BG : undefined}
+                      >
+                        <span>{seg.count}</span>
+                        <span className="opacity-75">{seg.pct}%</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* 3 Giant Numeric KPIs */}
+              <div className="grid grid-cols-3 gap-6 sm:gap-10 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setTab('traffic')}
+                  className="text-left group"
+                >
+                  <div className="flex items-start gap-2">
+                    <span className="mt-1.5 inline-flex items-center rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-[#111116] tabular-nums">
+                      live
+                    </span>
+                    <span className="font-display text-4xl sm:text-5xl font-light tracking-tight text-white tabular-nums group-hover:text-[#60A5FA] transition-colors">
+                      {counts.totalPageViews}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-xs text-white/55">Portfolio views</p>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setTab('briefs')}
+                  className="text-left group"
+                >
+                  <div className="flex items-start gap-2">
+                    <span className="mt-1.5 inline-flex items-center rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-[#111116] tabular-nums">
+                      +{counts.newCount}
+                    </span>
+                    <span className="font-display text-4xl sm:text-5xl font-light tracking-tight text-white tabular-nums group-hover:text-[#E6327C] transition-colors">
+                      {briefs.length}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-xs text-white/55">Client briefs</p>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setTab('github')}
+                  className="text-left group"
+                >
+                  <div className="flex items-start gap-2">
+                    <span className="mt-1.5 inline-flex items-center rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-[#111116] tabular-nums">
+                      {ghSnapshot ? `${ghSnapshot.repos.length}r` : '...'}
+                    </span>
+                    <span className="font-display text-4xl sm:text-5xl font-light tracking-tight text-white tabular-nums group-hover:text-amber-300 transition-colors">
+                      {ghSnapshot ? ghSnapshot.totalStars : '—'}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-xs text-white/55">GitHub stars</p>
+                </button>
+              </div>
+            </div>
+
+            {/* Middle Row: Summary + Dual-Spline Chart + Cobalt Spotlight Card */}
+            <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
+              {/* Summary + Frequency Chart combined bento surface */}
+              <div className="xl:col-span-9 rounded-[28px] bg-[#1C1C24] border border-white/[0.06] p-5 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+                <div className="lg:col-span-4 flex flex-col justify-between gap-4">
                   <div>
-                    <h2 className="font-display text-base font-bold text-white">Summary</h2>
-                    <div className="mt-4 space-y-2.5">
-                      {(
-                        [
-                          { id: 'new' as const, label: 'New Briefs', count: counts.newCount, dot: 'bg-[#4F6BFF]' },
-                          { id: 'in_progress' as const, label: 'In Progress', count: counts.inProgressCount, dot: 'bg-[#22C55E]' },
-                          { id: 'reviewing' as const, label: 'Reviewing', count: counts.reviewingCount, dot: 'bg-[#E6327C]' },
-                        ]
-                      ).map((row) => (
+                    <h2 className="font-display text-base font-semibold text-white mb-4">
+                      Summary
+                    </h2>
+                    <div className="space-y-2.5">
+                      {[
+                        { label: 'New briefs', count: counts.newCount, dot: '#E6327C', target: 'briefs' as AdminTab },
+                        { label: 'Active builds', count: counts.activeCount, dot: '#22C55E', target: 'briefs' as AdminTab },
+                        { label: 'Cloud projects', count: counts.liveCloudCount, dot: '#4F6BFF', target: 'portfolio' as AdminTab },
+                        { label: 'Project views', count: counts.totalProjectViews, dot: '#A855F7', target: 'traffic' as AdminTab },
+                      ].map((row) => (
                         <button
-                          key={row.id}
+                          key={row.label}
                           type="button"
-                          onClick={() => {
-                            playTick();
-                            setBriefFilter(row.id);
-                            setTab('briefs');
-                          }}
-                          className="flex w-full items-center justify-between rounded-2xl border border-white/[0.06] bg-[#23232E] px-3.5 py-2.5 text-xs font-medium text-white/90 hover:border-white/20 transition-colors"
+                          onClick={() => setTab(row.target)}
+                          className="w-full flex items-center justify-between rounded-2xl bg-[#24242F] hover:bg-[#2C2C3A] border border-white/[0.05] px-4 py-3 transition-colors"
                         >
-                          <span className="inline-flex items-center gap-2">
-                            <span className={`h-2 w-2 rounded-full ${row.dot}`} />
-                            <span>{row.label}</span>
+                          <span className="inline-flex items-center gap-2.5 text-xs font-medium text-white/85">
+                            <span
+                              className="h-2 w-2 rounded-full"
+                              style={{ backgroundColor: row.dot }}
+                              aria-hidden="true"
+                            />
+                            {row.label}
                           </span>
-                          <span className="inline-flex min-w-[30px] items-center justify-center rounded-full bg-white/[0.09] px-2 py-0.5 type-meta text-white">
+                          <span className="inline-flex h-6 min-w-[30px] items-center justify-center rounded-full bg-white/[0.08] px-2 font-mono text-[11px] font-semibold text-white tabular-nums">
                             {row.count}
                           </span>
                         </button>
@@ -916,93 +1146,76 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
                     </div>
                   </div>
 
-                  <p className="mt-5 flex items-start gap-2 text-[11px] leading-snug text-white/50">
-                    <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-white/60" aria-hidden="true" />
+                  <p className="flex items-start gap-2 text-[11px] leading-relaxed text-white/45">
+                    <Info className="h-3.5 w-3.5 shrink-0 mt-0.5 text-white/35" aria-hidden="true" />
                     <span>
-                      {counts.totalBriefs === 0
-                        ? 'Briefs submitted from your portfolio appear here live via Firestore.'
-                        : `${counts.completedCount} completed · ${counts.urgentCount} high-priority brief(s) tracked.`}
+                      Live totals from Firestore across {PROJECTS.length + counts.liveCloudCount} portfolio builds and {TECHNOLOGIES.length} skills.
                     </span>
                   </p>
                 </div>
 
-                {/* Center: Smooth Dual-Spline Frequency Chart */}
-                <div className="p-5 flex flex-col">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <h2 className="font-display text-base font-bold text-white">
-                      Brief &amp; activity frequency
+                <div className="lg:col-span-8 flex flex-col">
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                    <h2 className="font-display text-base font-semibold text-white">
+                      Traffic &amp; brief frequency
                     </h2>
-                    <div className="inline-flex items-center rounded-full border border-white/[0.08] bg-[#111117] p-0.5">
-                      {(
-                        [
-                          { id: '12m', label: '12 months' },
-                          { id: '30d', label: '30 days' },
-                          { id: '7d', label: '1 week' },
-                        ] as Array<{ id: TimeRange; label: string }>
-                      ).map((r) => {
-                        const active = timeRange === r.id;
-                        return (
-                          <button
-                            key={r.id}
-                            type="button"
-                            onClick={() => {
-                              playTick();
-                              setTimeRange(r.id);
-                            }}
-                            className={`rounded-full px-3 py-1 text-[11px] font-semibold transition-colors ${
-                              active ? 'bg-[#32323F] text-white' : 'text-white/50 hover:text-white'
-                            }`}
-                          >
-                            {r.label}
-                          </button>
-                        );
-                      })}
+                    <div className="flex items-center gap-1 rounded-full bg-[#131318] p-1">
+                      {(['12m', '30d', '7d'] as TimeRange[]).map((r) => (
+                        <button
+                          key={r}
+                          type="button"
+                          onClick={() => setTimeRange(r)}
+                          className={`rounded-full px-3 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                            timeRange === r ? 'bg-[#2E2E3A] text-white' : 'text-white/45 hover:text-white'
+                          }`}
+                        >
+                          {r === '12m' ? '12 months' : r === '30d' ? '30 days' : '1 week'}
+                        </button>
+                      ))}
                     </div>
                   </div>
 
-                  <div className="mt-4 h-[215px] w-full">
+                  <div className="h-[230px] w-full flex-1">
                     <ResponsiveContainer width="100%" height="100%">
-                      <LineChart data={frequencyData} margin={{ top: 12, right: 12, left: -24, bottom: 0 }}>
+                      <LineChart data={frequencyData} margin={{ top: 12, right: 10, left: -20, bottom: 0 }}>
                         <XAxis
                           dataKey="label"
-                          stroke="rgba(255,255,255,0.28)"
-                          tick={{ fill: 'rgba(255,255,255,0.5)', fontSize: 11 }}
                           axisLine={false}
                           tickLine={false}
+                          tick={{ fill: 'rgba(255,255,255,0.45)', fontSize: 11 }}
                         />
                         <YAxis
                           allowDecimals={false}
-                          stroke="rgba(255,255,255,0.28)"
-                          tick={{ fill: 'rgba(255,255,255,0.45)', fontSize: 11 }}
                           axisLine={false}
                           tickLine={false}
+                          tick={{ fill: 'rgba(255,255,255,0.45)', fontSize: 11 }}
                         />
                         <RechartsTooltip
                           contentStyle={{
-                            backgroundColor: '#23232F',
+                            backgroundColor: '#2B2B36',
                             border: '1px solid rgba(255,255,255,0.12)',
                             borderRadius: '14px',
-                            color: '#FFFFFF',
+                            color: '#fff',
                             fontSize: '12px',
                           }}
                         />
                         <Line
                           type="monotone"
-                          dataKey="briefs"
-                          name="Briefs"
-                          stroke="#5C6CFF"
-                          strokeWidth={2.4}
-                          dot={{ r: 3, fill: '#5C6CFF', strokeWidth: 0 }}
-                          activeDot={{ r: 6, fill: '#FFFFFF', stroke: '#5C6CFF', strokeWidth: 3 }}
+                          dataKey="views"
+                          name="Page views"
+                          stroke="#4F6BFF"
+                          strokeWidth={2.6}
+                          dot={false}
+                          activeDot={{ r: 5, fill: '#fff', stroke: '#4F6BFF', strokeWidth: 2 }}
                         />
                         <Line
                           type="monotone"
-                          dataKey="activity"
-                          name="Admin Actions"
+                          dataKey="briefs"
+                          name="Client briefs"
                           stroke="#E6327C"
                           strokeWidth={2.2}
-                          dot={{ r: 2.5, fill: '#E6327C', strokeWidth: 0 }}
-                          activeDot={{ r: 5, fill: '#FFFFFF', stroke: '#E6327C', strokeWidth: 3 }}
+                          dot={false}
+                          activeDot={{ r: 5, fill: '#fff', stroke: '#E6327C', strokeWidth: 2 }}
                         />
                       </LineChart>
                     </ResponsiveContainer>
@@ -1010,449 +1223,481 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
                 </div>
               </div>
 
-              {/* Right: Signature Electric Cobalt-Blue Spotlight Card */}
-              <div className="lg:col-span-3 relative flex flex-col justify-between overflow-hidden rounded-[26px] bg-[#2563EB] p-5 text-white shadow-[0_18px_40px_rgba(37,99,235,0.3)]">
-                <div>
-                  <div className="flex items-start justify-between gap-2">
-                    <h2 className="font-display text-lg font-bold leading-tight">
-                      Client Pipeline
-                    </h2>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        playOpen();
-                        setTab('briefs');
-                      }}
-                      aria-label="Open briefs inbox"
-                      className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/20 text-white hover:bg-white/30 transition-colors"
-                    >
-                      <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
-                    </button>
-                  </div>
-                  <p className="mt-3 text-xs sm:text-[13px] leading-relaxed text-white/85">
-                    Protected by verified Google Admin RBAC and strict Firestore rules keeping client emails private.
-                  </p>
-                </div>
-
-                {/* Floating Slightly Tilted White Priority Cards (Reference signature detail) */}
-                <div className="mt-6 space-y-2">
+              {/* Electric Cobalt-Blue Spotlight Card (from reference) */}
+              <div className="xl:col-span-3 rounded-[28px] bg-[#2563EB] p-6 flex flex-col justify-between overflow-hidden relative min-h-[290px]">
+                <div className="flex items-start justify-between gap-2">
+                  <h2 className="font-display text-lg font-semibold text-white">
+                    Portfolio Health
+                  </h2>
                   <button
                     type="button"
-                    onClick={() => {
-                      playTick();
-                      setBriefFilter('new');
-                      setTab('briefs');
-                    }}
-                    className="flex w-full items-center justify-between rounded-2xl bg-white px-4 py-3 text-left text-[#111116] shadow-[0_12px_26px_rgba(12,26,80,0.35)] -rotate-[2deg] hover:rotate-0 transition-transform"
+                    onClick={() => setTab('seo')}
+                    aria-label="Open SEO and settings"
+                    className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-white/20 text-white hover:bg-white/30 transition-colors shrink-0"
                   >
-                    <span className="font-sans text-xs font-bold">Priority</span>
-                    <span className="inline-flex h-6 min-w-[24px] items-center justify-center rounded-full bg-[#111116] px-1.5 text-[11px] font-bold text-white tabular-nums">
+                    <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </div>
+
+                <p className="mt-2 text-xs leading-relaxed text-white/85">
+                  SEO files, OpenGraph cards, structured JSON-LD, and live Firestore rules are active.
+                </p>
+
+                {/* Signature tilted white floating cards */}
+                <div className="mt-6 space-y-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setTab('briefs')}
+                    className="w-full -rotate-2 hover:rotate-0 transition-transform rounded-2xl bg-white text-[#111116] px-4 py-3 flex items-center justify-between shadow-lg"
+                  >
+                    <span className="text-xs font-semibold">Priority briefs</span>
+                    <span className="inline-flex h-6 min-w-[26px] items-center justify-center rounded-full bg-[#111116] text-white text-[11px] font-bold tabular-nums px-1.5">
                       {counts.urgentCount}
                     </span>
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      playTick();
-                      setBriefFilter('all');
-                      setTab('briefs');
-                    }}
-                    className="flex w-full items-center justify-between rounded-2xl bg-white/95 px-4 py-3 text-left text-[#111116] shadow-[0_10px_22px_rgba(12,26,80,0.3)] rotate-[1.5deg] hover:rotate-0 transition-transform"
+                    onClick={() => setTab('seo')}
+                    className="w-full rotate-2 hover:rotate-0 transition-transform rounded-2xl bg-white/95 text-[#111116] px-4 py-3 flex items-center justify-between shadow-lg"
                   >
-                    <span className="font-sans text-xs font-bold">Open Briefs</span>
-                    <span className="inline-flex h-6 min-w-[24px] items-center justify-center rounded-full bg-[#111116] px-1.5 text-[11px] font-bold text-white tabular-nums">
-                      {counts.activeTotal}
+                    <span className="text-xs font-semibold">SEO files live</span>
+                    <span className="inline-flex h-6 min-w-[26px] items-center justify-center rounded-full bg-[#2563EB] text-white text-[11px] font-bold tabular-nums px-1.5">
+                      6
                     </span>
                   </button>
                 </div>
               </div>
             </div>
 
-            {/* Bottom Bento Row (Active Briefs | Overlapping Bubble Stats | Quick Actions) */}
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-              {/* Active Briefs + Overlapping Statistics */}
-              <div className="lg:col-span-8 grid grid-cols-1 md:grid-cols-[minmax(0,1.45fr)_250px] overflow-hidden rounded-[26px] border border-white/[0.08] bg-[#17171E]">
-                {/* Active Briefs Cards */}
-                <div className="p-5 flex flex-col">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h2 className="font-display text-base font-bold text-white">Active briefs</h2>
-                    <div className="flex items-center gap-2">
-                      <select
-                        aria-label="Sort briefs"
-                        value={briefSort}
-                        onChange={(e) => setBriefSort(e.target.value as 'newest' | 'oldest')}
-                        className="rounded-full border border-white/[0.1] bg-[#22222C] px-3 py-1 text-[11px] font-semibold text-white/85 focus:outline-none"
-                      >
-                        <option value="newest">Newest</option>
-                        <option value="oldest">Oldest</option>
-                      </select>
-                      <select
-                        aria-label="Filter briefs by status"
-                        value={briefFilter}
-                        onChange={(e) => setBriefFilter(e.target.value as 'all' | BriefStatus)}
-                        className="rounded-full border border-white/[0.1] bg-[#22222C] px-3 py-1 text-[11px] font-semibold text-white/85 focus:outline-none"
-                      >
-                        <option value="all">All</option>
-                        <option value="new">New</option>
-                        <option value="reviewing">Reviewing</option>
-                        <option value="in_progress">In Progress</option>
-                      </select>
-                    </div>
+            {/* Bottom Row: Active Briefs + Overlapping Statistics Bubbles + Quick Actions */}
+            <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
+              {/* Active Briefs + Statistics */}
+              <div className="xl:col-span-8 rounded-[28px] bg-[#1C1C24] border border-white/[0.06] p-5 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+                <div className="lg:col-span-7 space-y-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="font-display text-base font-semibold text-white">
+                      Active briefs
+                    </h2>
+                    <button
+                      type="button"
+                      onClick={() => setTab('briefs')}
+                      className="text-xs font-medium text-white/55 hover:text-white transition-colors"
+                    >
+                      View all ({briefs.length})
+                    </button>
                   </div>
 
-                  {filteredBriefs.length > 0 ? (
-                    <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                      {filteredBriefs.slice(0, 2).map((b) => (
-                        <button
-                          key={b.id}
-                          type="button"
-                          onClick={() => openBriefDrawer(b)}
-                          className="flex flex-col justify-between rounded-2xl border border-white/[0.08] bg-[#22222D] p-4 text-left hover:border-white/25 transition-colors"
-                        >
-                          <div>
-                            <div className="flex items-center justify-between gap-2">
-                              <span
-                                className={`inline-flex rounded-full px-2.5 py-0.5 text-[10.5px] font-bold ${
-                                  STATUS_META[b.status].pillClass
-                                }`}
-                              >
-                                {STATUS_META[b.status].label}
-                              </span>
-                              <div className="text-right">
-                                <p className="type-meta text-[10px] text-white/75">{b.briefCode}</p>
-                                <p className="text-[10px] text-white/45">{formatRelative(b.createdAtMs)}</p>
-                              </div>
-                            </div>
-                            <p className="mt-3 text-xs leading-relaxed text-white/80 line-clamp-2">
-                              {b.summary || `${b.projectType} · ${b.timeline}`}
-                            </p>
-                          </div>
-
-                          <div className="mt-4 flex items-center gap-2.5">
-                            <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#3B6BFF]/25 text-[11px] font-bold text-[#93C5FD]">
-                              {getInitials(b.clientName)}
-                            </span>
-                            <div className="min-w-0">
-                              <p className="truncate text-xs font-semibold text-white">{b.clientName}</p>
-                              <p className="truncate text-[10.5px] text-white/50">{b.clientEmail}</p>
-                            </div>
-                          </div>
-                        </button>
-                      ))}
-                    </div>
-                  ) : (
-                    <div className="mt-4 flex flex-1 flex-col items-center justify-center rounded-2xl border border-dashed border-white/12 bg-[#1D1D26] p-6 text-center">
-                      <Inbox className="h-6 w-6 text-white/40" aria-hidden="true" />
-                      <p className="mt-2 font-sans text-xs font-semibold text-white/80">
-                        No client briefs yet
-                      </p>
-                      <p className="mt-1 text-[11px] text-white/45 max-w-[26ch]">
-                        New submissions from Start a Project land directly in Firestore here.
+                  {briefs.length === 0 ? (
+                    <div className="rounded-2xl bg-[#24242F] border border-white/[0.05] p-6 text-center">
+                      <p className="text-xs text-white/60">
+                        No client briefs submitted yet. New briefs from Start a Project appear here immediately.
                       </p>
                       <button
                         type="button"
                         onClick={handleSyncLocalBriefs}
-                        className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-white/[0.08] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-white/[0.15]"
+                        disabled={syncingLocal}
+                        className="mt-3 inline-flex h-8 items-center gap-1.5 rounded-full bg-[#2E2E3A] px-3.5 text-xs font-semibold text-white hover:bg-[#3A3A48] transition-colors"
                       >
-                        <Upload className="h-3 w-3" aria-hidden="true" />
-                        <span>Sync Local Briefs</span>
+                        <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>{syncingLocal ? 'Syncing...' : 'Sync local briefs'}</span>
                       </button>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {briefs.slice(0, 2).map((b) => {
+                        const meta = STATUS_META[b.status] ?? STATUS_META.new;
+                        return (
+                          <button
+                            key={b.id}
+                            type="button"
+                            onClick={() => openBriefDrawer(b)}
+                            className="text-left rounded-2xl bg-[#24242F] hover:bg-[#2B2B38] border border-white/[0.06] p-4 flex flex-col justify-between gap-4 transition-colors"
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${meta.pillClass}`}>
+                                {meta.label}
+                              </span>
+                              <div className="text-right font-mono text-[10px] text-white/45 tabular-nums">
+                                <p>{b.briefCode}</p>
+                                <p>{formatRelative(b.createdAtMs)}</p>
+                              </div>
+                            </div>
+
+                            <p className="text-xs font-medium text-white/90 line-clamp-2 leading-relaxed">
+                              {b.projectType}
+                              {b.summary ? ` — ${b.summary}` : ''}
+                            </p>
+
+                            <div className="flex items-center gap-2.5 pt-2 border-t border-white/[0.06]">
+                              <div className="flex h-7 w-7 items-center justify-center rounded-full bg-[#2563EB] text-[10px] font-bold text-white shrink-0">
+                                {getInitials(b.clientName)}
+                              </div>
+                              <div className="min-w-0">
+                                <p className="text-xs font-semibold text-white truncate">
+                                  {b.clientName}
+                                </p>
+                                <p className="text-[10px] text-white/45 truncate">
+                                  {b.clientEmail}
+                                </p>
+                              </div>
+                            </div>
+                          </button>
+                        );
+                      })}
                     </div>
                   )}
                 </div>
 
-                {/* Overlapping Proportional Statistics Bubbles (Reference signature visual) */}
-                <div className="border-t border-white/[0.07] md:border-t-0 md:border-l p-5 flex flex-col">
+                {/* Proportional Overlapping Bubbles (matching reference Statistics) */}
+                <div className="lg:col-span-5 flex flex-col">
                   <div className="flex items-center justify-between">
-                    <h2 className="font-display text-base font-bold text-white">Statistics</h2>
+                    <h2 className="font-display text-base font-semibold text-white">
+                      Engagement
+                    </h2>
                     <button
                       type="button"
-                      onClick={() => {
-                        playTick();
-                        setTab('metrics');
-                      }}
-                      aria-label="Open metrics view"
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/10 bg-[#23232E] text-white/75 hover:text-white"
+                      onClick={() => setTab('traffic')}
+                      aria-label="Open traffic metrics"
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[#2B2B36] text-white/80 hover:text-white transition-colors"
                     >
                       <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
                   </div>
 
-                  <div className="relative mt-2 flex-1 min-h-[185px]">
-                    {/* Primary Magenta Bubble */}
-                    <div className="absolute left-0 top-6 flex h-[118px] w-[118px] flex-col items-center justify-center rounded-full bg-[#E6327C] text-white shadow-[0_12px_28px_rgba(230,50,124,0.38)]">
-                      <span className="font-display text-2xl font-bold tabular-nums">
-                        {bubbles.primary.pct}%
-                      </span>
-                      <span className="text-[11px] text-white/90">{bubbles.primary.label}</span>
-                    </div>
-
-                    {/* Secondary Hatched Slate Bubble */}
+                  <div className="relative flex-1 min-h-[190px] mt-2">
                     <div
-                      style={HATCH_BG}
-                      className="absolute right-2 top-1 flex h-[68px] w-[68px] flex-col items-center justify-center rounded-full border border-white/12 text-white"
+                      className="absolute left-2 bottom-2 flex h-[126px] w-[126px] flex-col items-center justify-center rounded-full bg-[#E6327C] text-white shadow-xl"
                     >
-                      <span className="font-display text-sm font-bold tabular-nums">
-                        {bubbles.tertiary.pct}%
+                      <span className="font-display text-2xl font-bold tabular-nums">
+                        {bubbles.vPct}%
                       </span>
-                      <span className="text-[9.5px] text-white/70">{bubbles.tertiary.label}</span>
+                      <span className="text-[11px] opacity-90">Views</span>
                     </div>
 
-                    {/* Tertiary Cobalt-Blue Bubble */}
-                    <div className="absolute right-0 bottom-0 flex h-[86px] w-[86px] flex-col items-center justify-center rounded-full bg-[#4345FF] text-white shadow-[0_12px_26px_rgba(67,69,255,0.4)]">
-                      <span className="font-display text-lg font-bold tabular-nums">
-                        {bubbles.secondary.pct}%
+                    <div
+                      className="absolute right-4 top-2 flex h-[86px] w-[86px] flex-col items-center justify-center rounded-full border border-white/15 text-white"
+                      style={HATCH_BG}
+                    >
+                      <span className="font-display text-base font-bold tabular-nums">
+                        {bubbles.bPct}%
                       </span>
-                      <span className="text-[10px] text-white/90">{bubbles.secondary.label}</span>
+                      <span className="text-[10px] opacity-85">Briefs</span>
+                    </div>
+
+                    <div
+                      className="absolute right-2 bottom-1 flex h-[96px] w-[96px] flex-col items-center justify-center rounded-full bg-[#3B6BFF] text-white shadow-lg"
+                    >
+                      <span className="font-display text-lg font-bold tabular-nums">
+                        {bubbles.pPct}%
+                      </span>
+                      <span className="text-[10px] opacity-90">Projects</span>
                     </div>
                   </div>
                 </div>
               </div>
 
-              {/* Quick Actions Card (Clean, Real Actions — No AI Chatbot) */}
-              <div className="lg:col-span-4 rounded-[26px] border border-white/[0.08] bg-[#17171E] p-5 flex flex-col justify-between">
+              {/* Quick Actions Panel (real workflow tools, zero fake AI bot) */}
+              <div className="xl:col-span-4 rounded-[28px] bg-[#1C1C24] border border-white/[0.06] p-6 flex flex-col justify-between gap-5">
                 <div>
-                  <p className="text-xs font-medium text-white/60">Hi, {greetingName}</p>
-                  <h2 className="mt-1 font-display text-lg font-bold text-white">
-                    Workspace actions
+                  <h2 className="font-display text-lg font-semibold text-white">
+                    Quick actions
                   </h2>
-
-                  <div className="mt-4 grid grid-cols-2 gap-2.5">
-                    <button
-                      type="button"
-                      onClick={() => openProjectEditor()}
-                      className="flex items-center gap-2 rounded-2xl border border-white/[0.07] bg-[#23232E] px-3.5 py-3 text-left text-xs font-semibold text-white/90 hover:border-[#3B6BFF]/60 hover:bg-[#282838] transition-colors"
-                    >
-                      <FolderPlus className="h-4 w-4 text-[#FBBF24]" aria-hidden="true" />
-                      <span>Add project</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleSyncLocalBriefs}
-                      className="flex items-center gap-2 rounded-2xl border border-white/[0.07] bg-[#23232E] px-3.5 py-3 text-left text-xs font-semibold text-white/90 hover:border-[#E6327C]/60 hover:bg-[#282838] transition-colors"
-                    >
-                      <Upload className="h-4 w-4 text-[#E6327C]" aria-hidden="true" />
-                      <span>Sync local</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleExportCsv}
-                      className="flex items-center gap-2 rounded-2xl border border-white/[0.07] bg-[#23232E] px-3.5 py-3 text-left text-xs font-semibold text-white/90 hover:border-emerald-400/60 hover:bg-[#282838] transition-colors"
-                    >
-                      <Download className="h-4 w-4 text-emerald-400" aria-hidden="true" />
-                      <span>Export CSV</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        playTick();
-                        loadAll();
-                      }}
-                      className="flex items-center gap-2 rounded-2xl border border-white/[0.07] bg-[#23232E] px-3.5 py-3 text-left text-xs font-semibold text-white/90 hover:border-violet-400/60 hover:bg-[#282838] transition-colors"
-                    >
-                      <RefreshCw
-                        className={`h-4 w-4 text-[#A78BFA] ${loading ? 'animate-spin' : ''}`}
-                        aria-hidden="true"
-                      />
-                      <span>Refresh</span>
-                    </button>
-                  </div>
+                  <p className="mt-1 text-xs text-white/50">
+                    Manage your portfolio, GitHub imports, and live analytics in one click.
+                  </p>
                 </div>
 
-                {/* Quick Jump Search Input */}
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    playTick();
-                    setTab('briefs');
-                  }}
-                  className="mt-4 relative"
-                >
-                  <input
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Find brief or client…"
-                    className="w-full rounded-full border border-white/[0.08] bg-[#262632] py-2.5 pl-4 pr-10 text-xs text-white placeholder:text-white/45 focus:border-[#3B6BFF] focus:outline-none"
-                  />
+                <div className="grid grid-cols-2 gap-2.5">
                   <button
-                    type="submit"
-                    aria-label="Search briefs"
-                    className="absolute right-2 top-1/2 -translate-y-1/2 inline-flex h-7 w-7 items-center justify-center rounded-full bg-[#323242] text-white/80 hover:text-white"
+                    type="button"
+                    onClick={() => openProjectEditor()}
+                    className="flex items-center gap-2 rounded-2xl bg-[#24242F] hover:bg-[#2E2E3B] border border-white/[0.05] px-3.5 py-3 text-xs font-semibold text-white transition-colors"
                   >
-                    <Search className="h-3.5 w-3.5" aria-hidden="true" />
+                    <FolderPlus className="h-4 w-4 text-[#F59E0B] shrink-0" aria-hidden="true" />
+                    <span className="truncate">New project</span>
                   </button>
-                </form>
+                  <button
+                    type="button"
+                    onClick={() => setTab('github')}
+                    className="flex items-center gap-2 rounded-2xl bg-[#24242F] hover:bg-[#2E2E3B] border border-white/[0.05] px-3.5 py-3 text-xs font-semibold text-white transition-colors"
+                  >
+                    <Github className="h-4 w-4 text-[#A855F7] shrink-0" aria-hidden="true" />
+                    <span className="truncate">GitHub repos</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleExportCsv}
+                    className="flex items-center gap-2 rounded-2xl bg-[#24242F] hover:bg-[#2E2E3B] border border-white/[0.05] px-3.5 py-3 text-xs font-semibold text-white transition-colors"
+                  >
+                    <Download className="h-4 w-4 text-[#22C55E] shrink-0" aria-hidden="true" />
+                    <span className="truncate">Export CSV</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTab('seo')}
+                    className="flex items-center gap-2 rounded-2xl bg-[#24242F] hover:bg-[#2E2E3B] border border-white/[0.05] px-3.5 py-3 text-xs font-semibold text-white transition-colors"
+                  >
+                    <Settings2 className="h-4 w-4 text-[#4F6BFF] shrink-0" aria-hidden="true" />
+                    <span className="truncate">SEO &amp; config</span>
+                  </button>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 rounded-2xl bg-[#131318] border border-white/[0.07] px-3.5 py-2.5">
+                  <span className="font-mono text-[11px] text-white/65 truncate">
+                    {siteSettings.contactEmail}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={copyContactEmail}
+                    className="inline-flex items-center gap-1 rounded-full bg-[#2B2B36] px-2.5 py-1 text-[10px] font-semibold text-white hover:bg-[#3A3A4A] transition-colors shrink-0"
+                  >
+                    {copiedEmail ? (
+                      <>
+                        <Check className="h-3 w-3 text-emerald-400" aria-hidden="true" />
+                        <span>Copied</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3 w-3" aria-hidden="true" />
+                        <span>Copy</span>
+                      </>
+                    )}
+                  </button>
+                </div>
               </div>
             </div>
           </div>
         )}
 
-        {/* ─────────────────────────────────────────────────────────── */}
-        {/* BRIEFS TAB — Full Firestore Client Briefs Inbox            */}
-        {/* ─────────────────────────────────────────────────────────── */}
+        {/* ═══════════════════════ TRAFFIC ═══════════════════════ */}
+        {tab === 'traffic' && (
+          <TrafficPanel
+            events={trafficEvents}
+            range={timeRange}
+            onChangeRange={setTimeRange}
+            onRefresh={() => void loadAll()}
+            loading={loading}
+            analyticsEnabled={siteSettings.analyticsEnabled}
+          />
+        )}
+
+        {/* ═══════════════════════ BRIEFS ═══════════════════════ */}
         {tab === 'briefs' && (
-          <div className="rounded-[26px] border border-white/[0.08] bg-[#17171E] p-5 sm:p-6">
-            <div className="flex flex-wrap items-center justify-between gap-3 pb-5 border-b border-white/[0.07]">
+          <div className="space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
-                <h2 className="font-display text-xl font-bold text-white">Client Briefs Inbox</h2>
-                <p className="mt-0.5 text-xs text-white/55">
-                  {filteredBriefs.length} brief(s) matching current filters
+                <h2 className="font-display text-2xl font-bold text-white tracking-tight">
+                  Client project briefs
+                </h2>
+                <p className="mt-1 text-sm text-white/55">
+                  Every submission from your portfolio Start a Project flow lands here securely.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                {(['all', 'new', 'reviewing', 'in_progress', 'completed', 'archived'] as const).map((s) => (
-                  <button
-                    key={s}
-                    type="button"
-                    onClick={() => {
-                      playTick();
-                      setBriefFilter(s);
-                    }}
-                    className={`rounded-full px-3 py-1.5 text-xs font-semibold capitalize transition-colors ${
-                      briefFilter === s
-                        ? 'bg-[#3B6BFF] text-white'
-                        : 'bg-[#23232E] text-white/65 hover:text-white'
-                    }`}
-                  >
-                    {s.replace('_', ' ')}
-                  </button>
-                ))}
+                <button
+                  type="button"
+                  onClick={handleSyncLocalBriefs}
+                  disabled={syncingLocal}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[#1C1C24] border border-white/[0.1] px-4 text-xs font-semibold text-white/85 hover:text-white transition-colors"
+                >
+                  <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{syncingLocal ? 'Syncing...' : 'Sync local'}</span>
+                </button>
                 <button
                   type="button"
                   onClick={handleExportCsv}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.08] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-white/[0.15]"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[#2563EB] px-4 text-xs font-semibold text-white hover:bg-[#1D4ED8] transition-colors"
                 >
-                  <Download className="h-3.5 w-3.5" />
-                  <span>CSV</span>
+                  <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Export CSV</span>
                 </button>
               </div>
             </div>
 
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(['all', 'new', 'reviewing', 'in_progress', 'completed', 'archived'] as const).map(
+                  (st) => (
+                    <button
+                      key={st}
+                      type="button"
+                      onClick={() => setBriefFilter(st)}
+                      className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                        briefFilter === st
+                          ? 'bg-white text-[#111116]'
+                          : 'bg-[#1C1C24] text-white/60 hover:text-white border border-white/[0.06]'
+                      }`}
+                    >
+                      {st === 'all' ? `All (${briefs.length})` : STATUS_META[st].label}
+                    </button>
+                  )
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setBriefSort((s) => (s === 'newest' ? 'oldest' : 'newest'))}
+                className="rounded-full bg-[#1C1C24] border border-white/[0.08] px-3.5 py-1.5 text-xs font-medium text-white/75 hover:text-white"
+              >
+                Sort: {briefSort === 'newest' ? 'Newest' : 'Oldest'}
+              </button>
+            </div>
+
             {filteredBriefs.length === 0 ? (
-              <div className="py-14 text-center">
-                <Inbox className="mx-auto h-8 w-8 text-white/30" />
-                <p className="mt-3 font-display text-base font-bold text-white">No briefs found</p>
-                <p className="mt-1 text-xs text-white/50">
-                  Submit a project via the portfolio&apos;s Start a Project flow or sync browser-saved briefs.
-                </p>
-                <button
-                  type="button"
-                  onClick={handleSyncLocalBriefs}
-                  className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-[#E6327C] px-4 py-2 text-xs font-semibold text-white hover:bg-[#cf246a]"
-                >
-                  <Upload className="h-3.5 w-3.5" />
-                  <span>Sync Local Briefs</span>
-                </button>
+              <div className="rounded-[26px] bg-[#1C1C24] border border-white/[0.06] p-10 text-center">
+                <p className="text-sm text-white/60">No briefs match your current filter.</p>
               </div>
             ) : (
-              <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
-                {filteredBriefs.map((b) => (
-                  <button
-                    key={b.id}
-                    type="button"
-                    onClick={() => openBriefDrawer(b)}
-                    className="flex flex-col justify-between rounded-2xl border border-white/[0.08] bg-[#21212B] p-4 text-left hover:border-white/25 transition-colors"
-                  >
-                    <div>
-                      <div className="flex items-center justify-between gap-2">
-                        <span className={`rounded-full px-2.5 py-0.5 text-[10.5px] font-bold ${STATUS_META[b.status].pillClass}`}>
-                          {STATUS_META[b.status].label}
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                {filteredBriefs.map((b) => {
+                  const meta = STATUS_META[b.status] ?? STATUS_META.new;
+                  return (
+                    <button
+                      key={b.id}
+                      type="button"
+                      onClick={() => openBriefDrawer(b)}
+                      className="text-left rounded-[24px] bg-[#1C1C24] hover:bg-[#23232E] border border-white/[0.06] p-5 flex flex-col justify-between gap-4 transition-colors"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${meta.pillClass}`}>
+                          {meta.label}
                         </span>
-                        <span className="type-meta text-[10.5px] text-white/60">{b.briefCode}</span>
+                        <span className="font-mono text-[10px] text-white/45 tabular-nums">
+                          {b.briefCode} · {formatRelative(b.createdAtMs)}
+                        </span>
                       </div>
-                      <h3 className="mt-3 font-display text-base font-bold text-white">
-                        {b.projectType}
-                      </h3>
-                      <p className="mt-1 text-xs text-white/65 line-clamp-2">
-                        {b.summary || `${b.timeline} · ${b.budget}`}
-                      </p>
-                    </div>
-                    <div className="mt-4 flex items-center justify-between gap-2 border-t border-white/[0.07] pt-3 text-xs">
-                      <span className="truncate font-semibold text-white/90">{b.clientName}</span>
-                      <span className="type-meta text-[#FBBF24] shrink-0">{b.budget}</span>
-                    </div>
-                  </button>
-                ))}
+
+                      <div>
+                        <h3 className="font-display text-sm font-semibold text-white">
+                          {b.projectType}
+                        </h3>
+                        <p className="mt-1 text-xs text-white/55 line-clamp-2 leading-relaxed">
+                          {b.summary || 'No project summary provided.'}
+                        </p>
+                      </div>
+
+                      <div className="flex items-center justify-between pt-3 border-t border-white/[0.06] text-xs">
+                        <div className="min-w-0">
+                          <p className="font-semibold text-white truncate">{b.clientName}</p>
+                          <p className="text-[11px] text-white/45 truncate">{b.budget}</p>
+                        </div>
+                        <span className="text-[11px] font-medium text-[#60A5FA] shrink-0">
+                          Inspect →
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
             )}
           </div>
         )}
 
-        {/* ─────────────────────────────────────────────────────────── */}
-        {/* PROJECTS TAB — Firestore CRUD + Built-In Showcase          */}
-        {/* ─────────────────────────────────────────────────────────── */}
-        {tab === 'projects' && (
-          <div className="space-y-4">
-            <div className="rounded-[26px] border border-white/[0.08] bg-[#17171E] p-5 sm:p-6">
-              <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/[0.07]">
-                <div>
-                  <h2 className="font-display text-xl font-bold text-white">Cloud-Managed Projects</h2>
-                  <p className="text-xs text-white/55">
-                    Stored in Firebase Firestore ({managedProjects.length} custom entries)
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => openProjectEditor()}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-[#2563EB] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1d4ed8] transition-colors"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  <span>Add Project</span>
-                </button>
+        {/* ═══════════════════════ PORTFOLIO ═══════════════════════ */}
+        {tab === 'portfolio' && (
+          <div className="space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <h2 className="font-display text-2xl font-bold text-white tracking-tight">
+                  Portfolio manager
+                </h2>
+                <p className="mt-1 text-sm text-white/55">
+                  Published cloud projects appear live on your public portfolio alongside your built-in catalog.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => openProjectEditor()}
+                className="inline-flex h-10 items-center gap-2 rounded-full bg-[#2563EB] px-5 text-xs font-semibold text-white hover:bg-[#1D4ED8] transition-colors"
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                <span>Add cloud project</span>
+              </button>
+            </div>
+
+            {/* Cloud Managed Projects */}
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="font-display text-base font-semibold text-white">
+                  Cloud-managed projects ({managedProjects.length})
+                </h3>
               </div>
 
               {managedProjects.length === 0 ? (
-                <div className="py-10 text-center">
-                  <Layers className="mx-auto h-7 w-7 text-white/30" />
-                  <p className="mt-2 text-sm font-semibold text-white/80">No custom cloud projects yet</p>
-                  <p className="mt-1 text-xs text-white/50">Click Add Project to publish or draft a new portfolio item in Firestore.</p>
+                <div className="rounded-[26px] bg-[#1C1C24] border border-white/[0.06] p-8 text-center">
+                  <p className="text-sm text-white/60">
+                    No cloud projects yet. Add a new project or import one directly from the GitHub tab.
+                  </p>
                 </div>
               ) : (
-                <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
                   {managedProjects.map((p) => (
                     <div
                       key={p.id}
-                      className="flex flex-col justify-between rounded-2xl border border-white/[0.08] bg-[#21212B] p-4"
+                      className="rounded-[24px] bg-[#1C1C24] border border-white/[0.06] p-5 flex flex-col justify-between gap-4"
                     >
                       <div>
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="inline-flex items-center gap-1 rounded-full bg-white/[0.08] px-2.5 py-0.5 text-[10.5px] font-semibold text-white">
-                            {p.published ? (
-                              <Globe className="h-3 w-3 text-emerald-400" />
-                            ) : (
-                              <Lock className="h-3 w-3 text-amber-400" />
-                            )}
-                            {p.published ? 'Published' : 'Draft'}
-                          </span>
-                          {p.featured && (
-                            <Star className="h-3.5 w-3.5 text-[#FBBF24] fill-[#FBBF24]" />
-                          )}
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              <h4 className="font-display text-sm font-bold text-white truncate">
+                                {p.name}
+                              </h4>
+                              {p.featured && (
+                                <Star className="h-3.5 w-3.5 text-amber-400 fill-amber-400 shrink-0" aria-hidden="true" />
+                              )}
+                            </div>
+                            <p className="text-xs text-white/50 truncate">{p.subtitle}</p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleToggleProjectPublish(p)}
+                            className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold shrink-0 ${
+                              p.published
+                                ? 'bg-emerald-500/20 text-emerald-300'
+                                : 'bg-white/10 text-white/60'
+                            }`}
+                          >
+                            {p.published ? 'Live' : 'Draft'}
+                          </button>
                         </div>
-                        <h3 className="mt-2.5 font-display text-base font-bold text-white">{p.name}</h3>
-                        <p className="text-xs text-white/60">{p.subtitle}</p>
-                        <p className="mt-2 text-xs text-white/75 line-clamp-2">{p.summary}</p>
+
+                        <p className="mt-2.5 text-xs text-white/65 line-clamp-2 leading-relaxed">
+                          {p.summary}
+                        </p>
                       </div>
-                      <div className="mt-4 flex items-center justify-between gap-2 border-t border-white/[0.07] pt-3">
-                        <span className="type-meta text-[10.5px] text-[#A78BFA]">
-                          {p.category} · {p.status}
+
+                      <div className="flex items-center justify-between pt-3 border-t border-white/[0.06] gap-2">
+                        <span className="text-[11px] text-white/45 truncate">
+                          {p.category} · {p.year}
                         </span>
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {p.liveUrl && (
+                            <a
+                              href={p.liveUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              aria-label={`Open ${p.name}`}
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/[0.05] text-white/70 hover:text-white"
+                            >
+                              <Globe className="h-3.5 w-3.5" aria-hidden="true" />
+                            </a>
+                          )}
                           <button
                             type="button"
                             onClick={() => openProjectEditor(p)}
                             aria-label={`Edit ${p.name}`}
-                            className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-white/[0.08] text-white hover:bg-white/[0.16]"
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/[0.05] text-white/70 hover:text-white"
                           >
-                            <Edit3 className="h-3.5 w-3.5" />
+                            <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
                           </button>
                           <button
                             type="button"
                             onClick={() => handleDeleteProject(p)}
                             aria-label={`Delete ${p.name}`}
-                            className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-rose-500/15 text-rose-300 hover:bg-rose-500/25"
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-rose-500/10 text-rose-300 hover:bg-rose-500/20"
                           >
-                            <Trash2 className="h-3.5 w-3.5" />
+                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                           </button>
                         </div>
                       </div>
@@ -1462,212 +1707,216 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
               )}
             </div>
 
-            <div className="rounded-[26px] border border-white/[0.08] bg-[#17171E] p-5 sm:p-6">
-              <h3 className="font-display text-base font-bold text-white">
-                Built-In Showcase Projects ({PROJECTS.length})
-              </h3>
-              <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
-                {PROJECTS.map((p) => (
-                  <div
-                    key={p.id}
-                    className="rounded-2xl border border-white/[0.07] bg-[#21212B] p-3.5"
-                  >
-                    <p className="font-display text-sm font-bold text-white truncate">{p.name}</p>
-                    <p className="mt-0.5 text-[11px] text-white/55 truncate">{p.subtitle}</p>
-                    <p className="mt-2 type-meta text-[10px] text-[#93C5FD]">
-                      {p.category} · {p.status} · {p.year}
-                    </p>
-                  </div>
-                ))}
+            {/* Built-In Portfolio Catalog */}
+            <div className="space-y-3 pt-2">
+              <div className="flex items-center justify-between">
+                <h3 className="font-display text-base font-semibold text-white">
+                  Built-in catalog ({PROJECTS.length} shipped projects)
+                </h3>
+              </div>
+              <div className="rounded-[26px] bg-[#1C1C24] border border-white/[0.06] overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-white/[0.07] text-white/45">
+                      <th className="py-3 px-5 font-medium">Project</th>
+                      <th className="py-3 px-4 font-medium">Category</th>
+                      <th className="py-3 px-4 font-medium">Status</th>
+                      <th className="py-3 px-4 font-medium">Year</th>
+                      <th className="py-3 px-5 text-right font-medium">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-white/[0.05]">
+                    {PROJECTS.map((proj) => (
+                      <tr key={proj.id} className="hover:bg-white/[0.02]">
+                        <td className="py-3 px-5">
+                          <p className="font-semibold text-white">{proj.name}</p>
+                          <p className="text-[11px] text-white/45">{proj.subtitle}</p>
+                        </td>
+                        <td className="py-3 px-4 text-white/65">{proj.category}</td>
+                        <td className="py-3 px-4 text-white/65">{proj.status}</td>
+                        <td className="py-3 px-4 font-mono text-white/50 tabular-nums">
+                          {proj.year}
+                        </td>
+                        <td className="py-3 px-5 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-2">
+                            {proj.liveUrl && (
+                              <a
+                                href={proj.liveUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-white/[0.05] text-white/65 hover:text-white"
+                                aria-label={`Visit ${proj.name}`}
+                              >
+                                <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                              </a>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => handleCloneBuiltIn(proj)}
+                              className="rounded-full bg-[#2B2B36] hover:bg-[#2563EB] px-3 py-1 text-[11px] font-semibold text-white transition-colors"
+                            >
+                              Clone to cloud
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
             </div>
           </div>
         )}
 
-        {/* ─────────────────────────────────────────────────────────── */}
-        {/* METRICS TAB                                                 */}
-        {/* ─────────────────────────────────────────────────────────── */}
-        {tab === 'metrics' && (
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            <div className="rounded-[26px] border border-white/[0.08] bg-[#17171E] p-6">
-              <div className="flex items-center gap-2">
-                <BarChart3 className="h-4.5 w-4.5 text-[#3B6BFF]" />
-                <h2 className="font-display text-lg font-bold text-white">Projects by Category</h2>
-              </div>
-              <div className="mt-5 h-[260px] w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={categoryBreakdown} margin={{ top: 10, right: 12, left: -24, bottom: 0 }}>
-                    <XAxis dataKey="name" tick={{ fill: 'rgba(255,255,255,0.65)', fontSize: 12 }} axisLine={false} tickLine={false} />
-                    <YAxis allowDecimals={false} tick={{ fill: 'rgba(255,255,255,0.5)', fontSize: 11 }} axisLine={false} tickLine={false} />
-                    <RechartsTooltip
-                      contentStyle={{
-                        backgroundColor: '#23232F',
-                        border: '1px solid rgba(255,255,255,0.12)',
-                        borderRadius: '14px',
-                        color: '#FFFFFF',
-                      }}
-                    />
-                    <Bar dataKey="count" radius={[12, 12, 0, 0]}>
-                      {categoryBreakdown.map((entry) => (
-                        <Cell key={entry.name} fill={entry.color} />
-                      ))}
-                    </Bar>
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            </div>
-
-            <div className="rounded-[26px] border border-white/[0.08] bg-[#17171E] p-6">
-              <h2 className="font-display text-lg font-bold text-white">Top Used Technologies</h2>
-              <div className="mt-4 space-y-3">
-                {TECHNOLOGIES.slice(0, 6).map((t) => {
-                  const used = PROJECTS.filter((p) =>
-                    p.stack.some((s) => s.toLowerCase().includes(t.name.toLowerCase()))
-                  ).length;
-                  const pct = Math.min(100, Math.round((used / PROJECTS.length) * 100));
-                  return (
-                    <div key={t.name}>
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="font-semibold text-white">{t.name}</span>
-                        <span className="type-meta text-white/60">{used} projects</span>
-                      </div>
-                      <div className="mt-1.5 h-2 rounded-full bg-white/[0.08] overflow-hidden">
-                        <div
-                          className="h-full rounded-full"
-                          style={{ width: `${Math.max(6, pct)}%`, backgroundColor: t.color }}
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
+        {/* ═══════════════════════ GITHUB ═══════════════════════ */}
+        {tab === 'github' && (
+          <GitHubPanel
+            username={siteSettings.githubUsername}
+            snapshot={ghSnapshot}
+            loading={ghLoading}
+            error={ghError}
+            onRefresh={(override) => void loadGitHub(override, true)}
+            onImportRepo={handleImportGitHubRepo}
+            importedRepoUrls={importedRepoUrls}
+            onUpdateUsername={async (nextUsername) => {
+              await handleSaveSettings({ ...siteSettings, githubUsername: nextUsername });
+            }}
+          />
         )}
 
-        {/* ─────────────────────────────────────────────────────────── */}
-        {/* ACTIVITY TAB                                                */}
-        {/* ─────────────────────────────────────────────────────────── */}
+        {/* ═══════════════════════ CV BUILDER ═══════════════════════ */}
+        {tab === 'cv' && (
+          <CvEditorPanel
+            config={cvConfig}
+            onSave={handleSaveCv}
+            saving={savingCv}
+          />
+        )}
+
+        {/* ═══════════════════════ SEO & SETTINGS ═══════════════════════ */}
+        {tab === 'seo' && (
+          <SeoSettingsPanel
+            settings={siteSettings}
+            onSave={handleSaveSettings}
+            saving={savingSettings}
+          />
+        )}
+
+        {/* ═══════════════════════ ACTIVITY ═══════════════════════ */}
         {tab === 'activity' && (
-          <div className="rounded-[26px] border border-white/[0.08] bg-[#17171E] p-5 sm:p-6">
-            <div className="flex items-center justify-between gap-2 pb-4 border-b border-white/[0.07]">
-              <div className="flex items-center gap-2">
-                <ActivityIcon className="h-4.5 w-4.5 text-[#E6327C]" />
-                <h2 className="font-display text-xl font-bold text-white">Activity Log</h2>
-              </div>
-              <button
-                type="button"
-                onClick={loadAll}
-                className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.07] px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/[0.14]"
-              >
-                <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-                <span>Refresh</span>
-              </button>
-            </div>
-            {logs.length === 0 ? (
-              <p className="py-12 text-center text-xs text-white/50">
-                No admin actions recorded yet. Brief updates and project changes will appear here automatically.
+          <div className="space-y-5">
+            <div>
+              <h2 className="font-display text-2xl font-bold text-white tracking-tight">
+                Admin activity log
+              </h2>
+              <p className="mt-1 text-sm text-white/55">
+                Immutable audit history of project edits, brief updates, GitHub imports, and settings changes.
               </p>
-            ) : (
-              <div className="mt-4 divide-y divide-white/[0.06]">
-                {logs.map((log) => (
-                  <div key={log.id} className="flex items-center justify-between gap-3 py-3 text-xs">
-                    <div>
+            </div>
+            <div className="rounded-[26px] bg-[#1C1C24] border border-white/[0.06] divide-y divide-white/[0.05]">
+              {logs.length === 0 ? (
+                <p className="p-8 text-center text-xs text-white/45">
+                  No activity recorded yet.
+                </p>
+              ) : (
+                logs.map((log) => (
+                  <div
+                    key={log.id}
+                    className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 text-xs"
+                  >
+                    <div className="min-w-0">
                       <p className="font-semibold text-white">
-                        {log.action} <span className="text-[#93C5FD]">· {log.target}</span>
+                        {log.action}{' '}
+                        <span className="font-normal text-white/60">· {log.target}</span>
                       </p>
-                      <p className="mt-0.5 text-[11px] text-white/45">{log.actorEmail}</p>
+                      <p className="text-[11px] text-white/40 mt-0.5 capitalize">
+                        {log.kind} · {log.actorEmail}
+                      </p>
                     </div>
-                    <span className="type-meta text-[10.5px] text-white/50 shrink-0 inline-flex items-center gap-1">
-                      <Clock className="h-3 w-3" />
+                    <span className="font-mono text-[11px] text-white/45 tabular-nums shrink-0">
                       {formatRelative(log.createdAtMs)}
                     </span>
                   </div>
-                ))}
-              </div>
-            )}
+                ))
+              )}
+            </div>
           </div>
         )}
       </div>
 
-      {/* Toast Notification */}
-      <AnimatePresence>
-        {toast && (
-          <motion.div
-            initial={{ opacity: 0, y: 18 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 14 }}
-            className="fixed bottom-5 right-5 z-50 inline-flex items-center gap-2 rounded-full border border-emerald-400/35 bg-[#12121A] px-4 py-2.5 text-xs font-semibold text-white shadow-2xl"
-          >
-            <CheckCircle2 className="h-4 w-4 text-emerald-400" />
-            <span>{toast}</span>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* Brief Detail Drawer */}
+      {/* ═══════════════════════ Brief Detail Drawer ═══════════════════════ */}
       <AnimatePresence>
         {activeBrief && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={() => {
-              playClose();
-              setActiveBrief(null);
-            }}
-            className="fixed inset-0 z-50 flex justify-end bg-black/70 backdrop-blur-md"
-          >
+          <div className="fixed inset-0 z-50 flex justify-end">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => {
+                playClose();
+                setActiveBrief(null);
+              }}
+              className="absolute inset-0 bg-black/70 backdrop-blur-sm"
+            />
             <motion.aside
               initial={{ x: '100%' }}
               animate={{ x: 0 }}
               exit={{ x: '100%' }}
-              transition={{ type: 'spring', stiffness: 360, damping: 34 }}
-              onClick={(e) => e.stopPropagation()}
-              className="flex h-full w-full max-w-[480px] flex-col border-l border-white/[0.1] bg-[#16161E] text-white"
+              transition={{ type: 'spring', stiffness: 420, damping: 38 }}
+              className="relative z-10 h-full w-full max-w-md bg-[#1C1C24] border-l border-white/[0.08] p-6 overflow-y-auto flex flex-col justify-between gap-6"
             >
-              <div className="flex items-center justify-between border-b border-white/[0.08] px-6 py-4">
-                <div>
-                  <p className="type-eyebrow text-[#E6327C]">{activeBrief.briefCode}</p>
-                  <h3 className="mt-0.5 font-display text-lg font-bold">{activeBrief.projectType}</h3>
+              <div className="space-y-5">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <p className="font-mono text-xs text-[#E6327C]">{activeBrief.briefCode}</p>
+                    <h3 className="mt-1 font-display text-xl font-bold text-white">
+                      {activeBrief.projectType}
+                    </h3>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveBrief(null)}
+                    aria-label="Close brief inspector"
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/[0.06] text-white/75 hover:text-white"
+                  >
+                    <X className="h-4 w-4" aria-hidden="true" />
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setActiveBrief(null)}
-                  className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-white/[0.08] text-white"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-              <div className="flex-1 overflow-y-auto p-6 space-y-5 text-sm">
-                <div className="rounded-2xl border border-white/[0.08] bg-[#1F1F29] p-4 space-y-1.5 text-xs">
-                  <p className="font-bold text-white text-sm">{activeBrief.clientName}</p>
+
+                <div className="rounded-2xl bg-[#131318] border border-white/[0.06] p-4 space-y-1.5 text-xs">
+                  <p className="font-semibold text-white text-sm">{activeBrief.clientName}</p>
                   <p className="text-white/70">{activeBrief.clientEmail}</p>
                   {activeBrief.phone && <p className="text-white/60">{activeBrief.phone}</p>}
                   {activeBrief.organization && (
-                    <p className="text-white/60">{activeBrief.organization}</p>
+                    <p className="text-white/55">{activeBrief.organization}</p>
                   )}
-                  <p className="pt-2 text-white/80">
-                    <strong>Timeline:</strong> {activeBrief.timeline} · <strong>Budget:</strong> {activeBrief.budget}
+                  <p className="pt-2 text-white/65 border-t border-white/[0.06]">
+                    <strong>Timeline:</strong> {activeBrief.timeline} · <strong>Budget:</strong>{' '}
+                    {activeBrief.budget}
                   </p>
                   {activeBrief.features.length > 0 && (
-                    <p className="text-white/70">
+                    <p className="text-white/60">
                       <strong>Scope:</strong> {activeBrief.features.join(', ')}
                     </p>
                   )}
                 </div>
 
                 {activeBrief.summary && (
-                  <p className="text-xs leading-relaxed text-white/80">{activeBrief.summary}</p>
+                  <div className="space-y-1.5">
+                    <p className="text-xs font-medium text-white/50">Summary</p>
+                    <p className="text-xs leading-relaxed text-white/80 whitespace-pre-wrap">
+                      {activeBrief.summary}
+                    </p>
+                  </div>
                 )}
 
                 <div className="grid grid-cols-2 gap-3">
-                  <label className="block text-xs font-semibold text-white/70">
-                    Status
+                  <label className="space-y-1">
+                    <span className="text-xs text-white/55">Status</span>
                     <select
                       value={draftStatus}
                       onChange={(e) => setDraftStatus(e.target.value as BriefStatus)}
-                      className="mt-1.5 w-full rounded-xl border border-white/[0.1] bg-[#22222C] px-3 py-2 text-xs text-white"
+                      className="h-9 w-full rounded-xl bg-[#131318] border border-white/[0.1] px-3 text-xs text-white focus:outline-none focus:border-[#2563EB]"
                     >
                       <option value="new">New</option>
                       <option value="reviewing">Reviewing</option>
@@ -1676,12 +1925,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
                       <option value="archived">Archived</option>
                     </select>
                   </label>
-                  <label className="block text-xs font-semibold text-white/70">
-                    Priority
+                  <label className="space-y-1">
+                    <span className="text-xs text-white/55">Priority</span>
                     <select
                       value={draftPriority}
                       onChange={(e) => setDraftPriority(e.target.value as BriefPriority)}
-                      className="mt-1.5 w-full rounded-xl border border-white/[0.1] bg-[#22222C] px-3 py-2 text-xs text-white"
+                      className="h-9 w-full rounded-xl bg-[#131318] border border-white/[0.1] px-3 text-xs text-white focus:outline-none focus:border-[#2563EB]"
                     >
                       <option value="normal">Normal</option>
                       <option value="high">High</option>
@@ -1690,192 +1939,247 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
                   </label>
                 </div>
 
-                <label className="block text-xs font-semibold text-white/70">
-                  Private Admin Notes
+                <label className="block space-y-1">
+                  <span className="text-xs text-white/55">Internal admin notes</span>
                   <textarea
                     rows={4}
                     value={draftNotes}
                     onChange={(e) => setDraftNotes(e.target.value)}
-                    placeholder="Quote notes, follow-up call date, or build milestones…"
-                    className="mt-1.5 w-full rounded-xl border border-white/[0.1] bg-[#22222C] p-3 text-xs text-white placeholder:text-white/35"
+                    placeholder="Private follow-up notes..."
+                    className="w-full rounded-xl bg-[#131318] border border-white/[0.1] p-3 text-xs text-white focus:outline-none focus:border-[#2563EB] resize-none"
                   />
                 </label>
+              </div>
 
-                <div className="flex flex-wrap gap-2">
+              <div className="space-y-2.5 pt-4 border-t border-white/[0.06]">
+                <button
+                  type="button"
+                  onClick={handleSaveBrief}
+                  disabled={savingBrief}
+                  className="w-full h-10 rounded-full bg-[#2563EB] text-xs font-semibold text-white hover:bg-[#1D4ED8] transition-colors disabled:opacity-60"
+                >
+                  {savingBrief ? 'Saving...' : 'Save changes'}
+                </button>
+                <div className="flex items-center gap-2">
                   <a
                     href={`mailto:${activeBrief.clientEmail}?subject=${encodeURIComponent(
                       `Re: Project Brief ${activeBrief.briefCode}`
                     )}`}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-semibold text-[#111116]"
+                    className="flex-1 inline-flex h-9 items-center justify-center gap-1.5 rounded-full bg-[#2B2B36] text-xs font-semibold text-white hover:bg-[#363644]"
                   >
-                    <Mail className="h-3.5 w-3.5" />
-                    <span>Email Client</span>
+                    <Mail className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Reply</span>
                   </a>
                   <button
                     type="button"
                     onClick={() => handleDeleteBrief(activeBrief)}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-rose-500/15 px-4 py-2 text-xs font-semibold text-rose-300 hover:bg-rose-500/25"
+                    className="inline-flex h-9 items-center justify-center gap-1.5 rounded-full bg-rose-500/15 px-4 text-xs font-semibold text-rose-300 hover:bg-rose-500/25"
                   >
-                    <Trash2 className="h-3.5 w-3.5" />
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Delete</span>
                   </button>
                 </div>
               </div>
-              <div className="flex items-center justify-end gap-2 border-t border-white/[0.08] px-6 py-4">
-                <button
-                  type="button"
-                  onClick={() => setActiveBrief(null)}
-                  className="rounded-full bg-white/[0.07] px-4 py-2 text-xs font-semibold text-white"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  disabled={savingBrief}
-                  onClick={handleSaveBrief}
-                  className="rounded-full bg-[#2563EB] px-5 py-2 text-xs font-semibold text-white hover:bg-[#1d4ed8] disabled:opacity-60"
-                >
-                  {savingBrief ? 'Saving…' : 'Save Changes'}
-                </button>
-              </div>
             </motion.aside>
-          </motion.div>
+          </div>
         )}
       </AnimatePresence>
 
-      {/* Add / Edit Managed Project Modal */}
+      {/* ═══════════════════════ Project Editor Modal ═══════════════════════ */}
       <AnimatePresence>
         {projectModalOpen && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={() => setProjectModalOpen(false)}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-md"
-          >
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setProjectModalOpen(false)}
+              className="absolute inset-0 bg-black/75 backdrop-blur-sm"
+            />
             <motion.form
               onSubmit={handleSaveProject}
-              initial={{ opacity: 0, scale: 0.96 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.96 }}
-              onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-[520px] rounded-[26px] border border-white/[0.1] bg-[#16161E] p-6 text-white space-y-4 max-h-[90dvh] overflow-y-auto"
+              initial={{ opacity: 0, scale: 0.96, y: 12 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.96, y: 12 }}
+              className="relative z-10 w-full max-w-xl rounded-[28px] bg-[#1C1C24] border border-white/[0.1] p-6 space-y-4 max-h-[90vh] overflow-y-auto"
             >
               <div className="flex items-center justify-between">
-                <h3 className="font-display text-xl font-bold">
-                  {editingProject ? 'Edit Project' : 'New Cloud Project'}
+                <h3 className="font-display text-lg font-bold text-white">
+                  {editingProject ? 'Edit cloud project' : 'Publish project to portfolio'}
                 </h3>
                 <button
                   type="button"
                   onClick={() => setProjectModalOpen(false)}
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/[0.08]"
+                  aria-label="Close project editor"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/[0.06] text-white/75 hover:text-white"
                 >
-                  <X className="h-4 w-4" />
+                  <X className="h-4 w-4" aria-hidden="true" />
                 </button>
               </div>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <input
-                  required
-                  value={projForm.name}
-                  onChange={(e) => setProjForm({ ...projForm, name: e.target.value })}
-                  placeholder="Project Name *"
-                  className="rounded-xl border border-white/[0.1] bg-[#22222C] px-3.5 py-2.5 text-xs text-white"
-                />
-                <input
-                  required
-                  value={projForm.subtitle}
-                  onChange={(e) => setProjForm({ ...projForm, subtitle: e.target.value })}
-                  placeholder="Short Subtitle *"
-                  className="rounded-xl border border-white/[0.1] bg-[#22222C] px-3.5 py-2.5 text-xs text-white"
-                />
-                <select
-                  value={projForm.category}
-                  onChange={(e) =>
-                    setProjForm({ ...projForm, category: e.target.value as UpsertProjectInput['category'] })
-                  }
-                  className="rounded-xl border border-white/[0.1] bg-[#22222C] px-3.5 py-2.5 text-xs text-white"
-                >
-                  <option value="Web">Web</option>
-                  <option value="Apps">Apps</option>
-                  <option value="Games">Games</option>
-                  <option value="AI">AI</option>
-                </select>
-                <select
-                  value={projForm.status}
-                  onChange={(e) =>
-                    setProjForm({ ...projForm, status: e.target.value as UpsertProjectInput['status'] })
-                  }
-                  className="rounded-xl border border-white/[0.1] bg-[#22222C] px-3.5 py-2.5 text-xs text-white"
-                >
-                  <option value="Live">Live</option>
-                  <option value="Release">Release</option>
-                  <option value="Beta">Beta</option>
-                  <option value="In Progress">In Progress</option>
-                  <option value="Demo">Demo</option>
-                </select>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <label className="space-y-1">
+                  <span className="text-xs text-white/60">Project name</span>
+                  <input
+                    type="text"
+                    required
+                    value={projForm.name}
+                    onChange={(e) => setProjForm({ ...projForm, name: e.target.value })}
+                    className="h-9 w-full rounded-xl bg-[#131318] border border-white/[0.1] px-3 text-xs text-white focus:outline-none focus:border-[#2563EB]"
+                  />
+                </label>
+                <label className="space-y-1">
+                  <span className="text-xs text-white/60">Subtitle</span>
+                  <input
+                    type="text"
+                    required
+                    value={projForm.subtitle}
+                    onChange={(e) => setProjForm({ ...projForm, subtitle: e.target.value })}
+                    className="h-9 w-full rounded-xl bg-[#131318] border border-white/[0.1] px-3 text-xs text-white focus:outline-none focus:border-[#2563EB]"
+                  />
+                </label>
+                <label className="space-y-1">
+                  <span className="text-xs text-white/60">Category</span>
+                  <select
+                    value={projForm.category}
+                    onChange={(e) =>
+                      setProjForm({
+                        ...projForm,
+                        category: e.target.value as UpsertProjectInput['category'],
+                      })
+                    }
+                    className="h-9 w-full rounded-xl bg-[#131318] border border-white/[0.1] px-3 text-xs text-white"
+                  >
+                    <option value="Web">Web</option>
+                    <option value="Apps">Apps</option>
+                    <option value="Games">Games</option>
+                    <option value="AI">AI</option>
+                  </select>
+                </label>
+                <label className="space-y-1">
+                  <span className="text-xs text-white/60">Section</span>
+                  <select
+                    value={projForm.group}
+                    onChange={(e) =>
+                      setProjForm({
+                        ...projForm,
+                        group: e.target.value as UpsertProjectInput['group'],
+                      })
+                    }
+                    className="h-9 w-full rounded-xl bg-[#131318] border border-white/[0.1] px-3 text-xs text-white"
+                  >
+                    <option value="platform">Client &amp; Web Platforms</option>
+                    <option value="product">Featured Products</option>
+                  </select>
+                </label>
+                <label className="space-y-1">
+                  <span className="text-xs text-white/60">Status</span>
+                  <select
+                    value={projForm.status}
+                    onChange={(e) =>
+                      setProjForm({
+                        ...projForm,
+                        status: e.target.value as UpsertProjectInput['status'],
+                      })
+                    }
+                    className="h-9 w-full rounded-xl bg-[#131318] border border-white/[0.1] px-3 text-xs text-white"
+                  >
+                    <option value="Live">Live</option>
+                    <option value="Beta">Beta</option>
+                    <option value="In Progress">In Progress</option>
+                    <option value="Demo">Demo</option>
+                    <option value="Release">Release</option>
+                  </select>
+                </label>
+                <label className="space-y-1">
+                  <span className="text-xs text-white/60">Year</span>
+                  <input
+                    type="text"
+                    value={projForm.year}
+                    onChange={(e) => setProjForm({ ...projForm, year: e.target.value })}
+                    className="h-9 w-full rounded-xl bg-[#131318] border border-white/[0.1] px-3 text-xs font-mono text-white"
+                  />
+                </label>
+                <label className="space-y-1 sm:col-span-2">
+                  <span className="text-xs text-white/60">Summary</span>
+                  <textarea
+                    rows={3}
+                    required
+                    value={projForm.summary}
+                    onChange={(e) => setProjForm({ ...projForm, summary: e.target.value })}
+                    className="w-full rounded-xl bg-[#131318] border border-white/[0.1] p-3 text-xs text-white resize-none focus:outline-none focus:border-[#2563EB]"
+                  />
+                </label>
+                <label className="space-y-1 sm:col-span-2">
+                  <span className="text-xs text-white/60">Tech stack (comma-separated)</span>
+                  <input
+                    type="text"
+                    value={stackInput}
+                    onChange={(e) => setStackInput(e.target.value)}
+                    className="h-9 w-full rounded-xl bg-[#131318] border border-white/[0.1] px-3 text-xs text-white"
+                  />
+                </label>
+                <label className="space-y-1">
+                  <span className="text-xs text-white/60">Live URL (optional)</span>
+                  <input
+                    type="url"
+                    value={projForm.liveUrl}
+                    onChange={(e) => setProjForm({ ...projForm, liveUrl: e.target.value })}
+                    placeholder="https://..."
+                    className="h-9 w-full rounded-xl bg-[#131318] border border-white/[0.1] px-3 text-xs text-white"
+                  />
+                </label>
+                <label className="space-y-1">
+                  <span className="text-xs text-white/60">GitHub repo URL (optional)</span>
+                  <input
+                    type="url"
+                    value={projForm.repoUrl ?? ''}
+                    onChange={(e) => setProjForm({ ...projForm, repoUrl: e.target.value })}
+                    placeholder="https://github.com/..."
+                    className="h-9 w-full rounded-xl bg-[#131318] border border-white/[0.1] px-3 text-xs text-white"
+                  />
+                </label>
               </div>
 
-              <textarea
-                required
-                rows={3}
-                value={projForm.summary}
-                onChange={(e) => setProjForm({ ...projForm, summary: e.target.value })}
-                placeholder="Project summary *"
-                className="w-full rounded-xl border border-white/[0.1] bg-[#22222C] px-3.5 py-2.5 text-xs text-white"
-              />
-
-              <input
-                value={stackInput}
-                onChange={(e) => setStackInput(e.target.value)}
-                placeholder="Stack (comma-separated, e.g. React, TypeScript, Firebase)"
-                className="w-full rounded-xl border border-white/[0.1] bg-[#22222C] px-3.5 py-2.5 text-xs text-white"
-              />
-
-              <input
-                value={projForm.liveUrl}
-                onChange={(e) => setProjForm({ ...projForm, liveUrl: e.target.value })}
-                placeholder="Live URL (optional)"
-                className="w-full rounded-xl border border-white/[0.1] bg-[#22222C] px-3.5 py-2.5 text-xs text-white"
-              />
-
-              <div className="flex flex-wrap items-center gap-4 text-xs">
+              <div className="flex flex-wrap items-center gap-5 pt-1 text-xs text-white/80">
                 <label className="inline-flex items-center gap-2 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={projForm.published}
                     onChange={(e) => setProjForm({ ...projForm, published: e.target.checked })}
+                    className="h-4 w-4 accent-[#2563EB]"
                   />
-                  <span>Published</span>
+                  <span>Published on live portfolio</span>
                 </label>
                 <label className="inline-flex items-center gap-2 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={projForm.featured}
                     onChange={(e) => setProjForm({ ...projForm, featured: e.target.checked })}
+                    className="h-4 w-4 accent-[#2563EB]"
                   />
-                  <span>Featured</span>
+                  <span>Featured highlight</span>
                 </label>
               </div>
 
-              <div className="flex justify-end gap-2 pt-2">
+              <div className="flex justify-end gap-2 pt-3 border-t border-white/[0.06]">
                 <button
                   type="button"
                   onClick={() => setProjectModalOpen(false)}
-                  className="rounded-full bg-white/[0.08] px-4 py-2 text-xs font-semibold text-white"
+                  className="h-9 rounded-full bg-white/[0.06] px-4 text-xs font-semibold text-white/80 hover:text-white"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={savingProject}
-                  className="rounded-full bg-[#2563EB] px-5 py-2 text-xs font-semibold text-white hover:bg-[#1d4ed8] disabled:opacity-60"
+                  className="h-9 rounded-full bg-[#2563EB] px-5 text-xs font-semibold text-white hover:bg-[#1D4ED8] disabled:opacity-60"
                 >
-                  {savingProject ? 'Saving…' : editingProject ? 'Update' : 'Create Project'}
+                  {savingProject ? 'Saving...' : editingProject ? 'Save changes' : 'Publish live'}
                 </button>
               </div>
             </motion.form>
-          </motion.div>
+          </div>
         )}
       </AnimatePresence>
     </div>

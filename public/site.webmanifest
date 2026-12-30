@@ -1,0 +1,19 @@
+{
+  "name": "PraiseTechzw — Praise Masunga",
+  "short_name": "PraiseTechzw",
+  "description": "Portfolio of Praise Masunga (PraiseTechzw) — Software Engineer & Product Builder crafting mobile apps, web platforms, and developer tools.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#120D24",
+  "theme_color": "#130E28",
+  "orientation": "portrait-primary",
+  "categories": ["portfolio", "technology", "development"],
+  "icons": [
+    {
+      "src": "/og-cover.jpg",
+      "sizes": "1280x720",
+      "type": "image/jpeg",
+      "purpose": "any"
+    }
+  ]
+}

@@ -16,25 +16,27 @@ import { SocialIcon } from './SocialIcons';
 import { SOCIAL_LINKS } from '../data/portfolio';
 import { playChime, playPop, playPress, playTick } from '../utils/sound';
 
-const CONTACT_EMAIL = 'praisetechzw@gmail.com';
+const DEFAULT_CONTACT_EMAIL = 'praisetechzw@gmail.com';
 
 interface FooterProps {
   onOpenCV?: () => void;
   onStartProject?: () => void;
   onOpenAdmin?: () => void;
+  contactEmail?: string;
 }
 
 export const Footer: React.FC<FooterProps> = ({
   onOpenCV,
   onStartProject,
   onOpenAdmin,
+  contactEmail = DEFAULT_CONTACT_EMAIL,
 }) => {
   const [copied, setCopied] = useState(false);
 
   const handleCopyEmail = async () => {
     playChime();
     try {
-      await navigator.clipboard.writeText(CONTACT_EMAIL);
+      await navigator.clipboard.writeText(contactEmail);
     } catch {
       // Clipboard may be restricted inside some frames
     }
@@ -116,7 +118,7 @@ export const Footer: React.FC<FooterProps> = ({
 
                 <MagneticWrap strength={0.16}>
                   <LiquidButton
-                    href={`mailto:${CONTACT_EMAIL}`}
+                    href={`mailto:${contactEmail}`}
                     variant={onStartProject ? 'violet' : 'gold'}
                     surface="band"
                     onClick={() => playPress()}
@@ -146,7 +148,7 @@ export const Footer: React.FC<FooterProps> = ({
               {/* Recessed Copyable Email Well */}
               <div className="neu-band-inset-sm inline-flex w-full sm:w-auto items-center justify-between gap-3 rounded-full border border-white/[0.06] py-1.5 pl-4 pr-1.5">
                 <span className="font-mono text-xs text-[var(--band-ink)] truncate select-all">
-                  {CONTACT_EMAIL}
+                  {contactEmail}
                 </span>
                 <button
                   type="button"
@@ -280,7 +282,7 @@ export const Footer: React.FC<FooterProps> = ({
           <div className="flex items-center gap-4 text-xs text-[var(--band-ink-muted)] shrink-0">
             <span className="hidden sm:inline-flex items-center gap-1.5">
               <MapPin className="h-3.5 w-3.5 text-[#A78BFA]" aria-hidden="true" />
-              <span>Harare, Zimbabwe</span>
+              <span>Chinhoyi, Zimbabwe</span>
             </span>
             <span className="hidden sm:inline text-white/20" aria-hidden="true">
               ·

@@ -18,6 +18,8 @@ export const BOOTSTRAPPED_ADMIN_EMAIL = 'praisetechzw04@gmail.com';
 export const FIREBASE_CONFIG_META = {
   projectId: firebaseConfig.projectId,
   databaseId: firebaseConfig.firestoreDatabaseId,
+  authDomain: firebaseConfig.authDomain,
+  productionDomain: 'www.praisetechzw.co.zw',
 };
 
 export enum OperationType {

@@ -37,10 +37,12 @@ import { MagneticWrap } from './MagneticWrap';
 import { LiquidButton } from './LiquidButton';
 import { Tooltip } from './Tooltip';
 import { playClose, playHover, playOpen, playPop, playPress, playTick, playZoom } from '../utils/sound';
+import { trackEvent } from '../lib/analytics';
 
 interface ProjectsSectionProps {
   onSelectProject: (project: ProjectItem) => void;
   onStartProject: (reference?: string) => void;
+  cloudProjects?: ProjectItem[];
 }
 
 const CATEGORIES: ProjectCategory[] = ['All', 'Apps', 'Games', 'AI', 'Web'];
@@ -182,6 +184,7 @@ const LazyClientPreview: React.FC<{
 export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
   onSelectProject,
   onStartProject,
+  cloudProjects = [],
 }) => {
   const [category, setCategory] = useState<ProjectCategory>('All');
   const [compactView, setCompactView] = useState(false);
@@ -254,17 +257,24 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
     return true;
   };
 
+  const allProjects = useMemo(() => {
+    if (cloudProjects.length === 0) return PROJECTS;
+    const seen = new Set(PROJECTS.map((p) => p.name.toLowerCase().trim()));
+    const extras = cloudProjects.filter((cp) => !seen.has(cp.name.toLowerCase().trim()));
+    return [...extras, ...PROJECTS];
+  }, [cloudProjects]);
+
   const featuredProducts = useMemo(() => {
-    const list = PROJECTS.filter((p) => p.group === 'product').filter(matchesFilters);
+    const list = allProjects.filter((p) => p.group === 'product').filter(matchesFilters);
     if (compactView && !hasActiveFilters) {
       return list.slice(0, 4);
     }
     return list;
-  }, [category, activeTech, trimmedQuery, compactView, hasActiveFilters]);
+  }, [allProjects, category, activeTech, trimmedQuery, compactView, hasActiveFilters]);
 
   const webPlatforms = useMemo(
-    () => PROJECTS.filter((p) => p.group === 'platform').filter(matchesFilters),
-    [category, activeTech, trimmedQuery]
+    () => allProjects.filter((p) => p.group === 'platform').filter(matchesFilters),
+    [allProjects, category, activeTech, trimmedQuery]
   );
 
   const totalMatches = featuredProducts.length + webPlatforms.length;
@@ -420,7 +430,7 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
               </div>
 
               <p className="type-meta text-[var(--band-ink-muted)] whitespace-nowrap shrink-0">
-                {totalMatches} / {PROJECTS.length} projects
+                {totalMatches} / {allProjects.length} projects
               </p>
             </div>
           </div>
@@ -445,7 +455,7 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
                     />
                     <span>
                       Showing <strong className="text-white tabular-nums">{totalMatches}</strong>{' '}
-                      of {PROJECTS.length}
+                      of {allProjects.length}
                       {category !== 'All' ? ` in ${category}` : ''}
                       {activeTech ? ` using ${activeTech}` : ''}
                       {trimmedQuery ? ` matching “${searchQuery.trim()}”` : ''}
@@ -862,6 +872,7 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
             onOpenSkillTree={(tech) => {
               setSkillTreeTech(tech ?? null);
               setSkillTreeOpen(true);
+              void trackEvent('skill_tree_open', tech ?? '3d-tree');
             }}
           />
         </div>

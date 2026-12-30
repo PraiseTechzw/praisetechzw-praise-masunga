@@ -1,6 +1,7 @@
 import {
   collection,
   doc,
+  getDoc,
   getDocs,
   limit,
   orderBy,
@@ -9,9 +10,11 @@ import {
   setDoc,
   updateDoc,
   deleteDoc,
+  where,
   Timestamp,
 } from 'firebase/firestore';
 import { db, auth, handleFirestoreError, OperationType } from './firebase';
+import { CvConfig, DEFAULT_CV_CONFIG } from '../data/cv';
 
 export type BriefStatus = 'new' | 'reviewing' | 'in_progress' | 'completed' | 'archived';
 export type BriefPriority = 'normal' | 'high' | 'urgent';
@@ -48,6 +51,7 @@ export interface ManagedProjectRecord {
   summary: string;
   stack: string[];
   liveUrl: string;
+  repoUrl: string;
   published: boolean;
   featured: boolean;
   ownerId: string;
@@ -59,10 +63,49 @@ export interface ActivityLogRecord {
   id: string;
   action: string;
   target: string;
-  kind: 'brief' | 'project' | 'system' | 'auth';
+  kind: 'brief' | 'project' | 'system' | 'auth' | 'github' | 'settings' | 'seo' | 'cv';
   actorEmail: string;
   createdAtMs: number;
 }
+
+export interface TrafficEventRecord {
+  id: string;
+  type:
+    | 'page_view'
+    | 'project_open'
+    | 'cv_open'
+    | 'skill_tree_open'
+    | 'brief_open'
+    | 'brief_submit'
+    | 'outbound_click';
+  target: string;
+  source: 'direct' | 'google' | 'github' | 'linkedin' | 'x' | 'social' | 'referral';
+  device: 'desktop' | 'mobile' | 'tablet';
+  dayKey: string;
+  createdAtMs: number;
+}
+
+export interface SiteSettings {
+  githubUsername: string;
+  availabilityText: string;
+  acceptingProjects: boolean;
+  contactEmail: string;
+  seoTitle: string;
+  seoDescription: string;
+  analyticsEnabled: boolean;
+  updatedAtMs?: number;
+}
+
+export const DEFAULT_SITE_SETTINGS: SiteSettings = {
+  githubUsername: 'PraiseTechzw',
+  availabilityText: 'Available for roles & product builds',
+  acceptingProjects: true,
+  contactEmail: 'praisetechzw@gmail.com',
+  seoTitle: 'PraiseTechzw — Praise Masunga | Software Engineer',
+  seoDescription:
+    "Explore Praise Masunga's portfolio of Android apps, offline-first tools, AI companions, and full-stack web platforms built in Chinhoyi, Zimbabwe.",
+  analyticsEnabled: true,
+};
 
 function clamp(value: string, max: number): string {
   return value.trim().slice(0, max);
@@ -233,6 +276,7 @@ export async function fetchManagedProjects(): Promise<ManagedProjectRecord[]> {
         summary: String(data.summary ?? ''),
         stack: Array.isArray(data.stack) ? data.stack.map(String) : [],
         liveUrl: String(data.liveUrl ?? ''),
+        repoUrl: String(data.repoUrl ?? ''),
         published: Boolean(data.published),
         featured: Boolean(data.featured),
         ownerId: String(data.ownerId ?? ''),
@@ -242,6 +286,43 @@ export async function fetchManagedProjects(): Promise<ManagedProjectRecord[]> {
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function fetchPublishedProjectsPublic(): Promise<ManagedProjectRecord[]> {
+  try {
+    const q = query(
+      collection(db, 'managedProjects'),
+      where('published', '==', true),
+      limit(30)
+    );
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => {
+        const data = d.data();
+        return {
+          id: d.id,
+          name: String(data.name ?? ''),
+          subtitle: String(data.subtitle ?? ''),
+          category: (data.category as ManagedProjectRecord['category']) || 'Web',
+          group: (data.group === 'product' ? 'product' : 'platform') as 'product' | 'platform',
+          status: (data.status as ManagedProjectRecord['status']) || 'Live',
+          year: String(data.year ?? '2026'),
+          summary: String(data.summary ?? ''),
+          stack: Array.isArray(data.stack) ? data.stack.map(String) : [],
+          liveUrl: String(data.liveUrl ?? ''),
+          repoUrl: String(data.repoUrl ?? ''),
+          published: true,
+          featured: Boolean(data.featured),
+          ownerId: String(data.ownerId ?? ''),
+          createdAtMs: toMs(data.createdAt),
+          updatedAtMs: toMs(data.updatedAt),
+        };
+      })
+      .sort((a, b) => b.createdAtMs - a.createdAtMs);
+  } catch {
+    // Public visitors fall back seamlessly to built-in catalog if offline
+    return [];
   }
 }
 
@@ -255,6 +336,7 @@ export interface UpsertProjectInput {
   summary: string;
   stack: string[];
   liveUrl: string;
+  repoUrl?: string;
   published: boolean;
   featured: boolean;
 }
@@ -281,6 +363,7 @@ export async function saveManagedProject(
         summary: clamp(input.summary, 600),
         stack: safeStack,
         liveUrl: clamp(input.liveUrl, 240),
+        repoUrl: clamp(input.repoUrl ?? '', 240),
         published: input.published,
         featured: input.featured,
         updatedAt: serverTimestamp(),
@@ -305,6 +388,7 @@ export async function saveManagedProject(
       summary: clamp(input.summary, 600),
       stack: safeStack,
       liveUrl: clamp(input.liveUrl, 240),
+      repoUrl: clamp(input.repoUrl ?? '', 240),
       published: input.published,
       featured: input.featured,
       ownerId: uid,
@@ -331,7 +415,7 @@ export async function deleteManagedProject(id: string, name: string): Promise<vo
 export async function fetchActivityLogs(): Promise<ActivityLogRecord[]> {
   const path = 'activityLogs';
   try {
-    const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(25));
+    const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(40));
     const snap = await getDocs(q);
     return snap.docs.map((d) => {
       const data = d.data();
@@ -346,5 +430,199 @@ export async function fetchActivityLogs(): Promise<ActivityLogRecord[]> {
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function fetchTrafficEvents(): Promise<TrafficEventRecord[]> {
+  const path = 'trafficEvents';
+  try {
+    const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(400));
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => {
+      const data = d.data();
+      return {
+        id: d.id,
+        type: (data.type as TrafficEventRecord['type']) || 'page_view',
+        target: String(data.target ?? ''),
+        source: (data.source as TrafficEventRecord['source']) || 'direct',
+        device: (data.device as TrafficEventRecord['device']) || 'desktop',
+        dayKey: String(data.dayKey ?? ''),
+        createdAtMs: toMs(data.createdAt),
+      };
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function fetchSiteSettings(): Promise<SiteSettings> {
+  try {
+    const snap = await getDoc(doc(db, 'siteSettings', 'portfolio'));
+    if (!snap.exists()) return DEFAULT_SITE_SETTINGS;
+    const data = snap.data();
+    return {
+      githubUsername: String(data.githubUsername ?? DEFAULT_SITE_SETTINGS.githubUsername),
+      availabilityText: String(data.availabilityText ?? DEFAULT_SITE_SETTINGS.availabilityText),
+      acceptingProjects:
+        typeof data.acceptingProjects === 'boolean'
+          ? data.acceptingProjects
+          : DEFAULT_SITE_SETTINGS.acceptingProjects,
+      contactEmail: String(data.contactEmail ?? DEFAULT_SITE_SETTINGS.contactEmail),
+      seoTitle: String(data.seoTitle ?? DEFAULT_SITE_SETTINGS.seoTitle),
+      seoDescription: String(data.seoDescription ?? DEFAULT_SITE_SETTINGS.seoDescription),
+      analyticsEnabled:
+        typeof data.analyticsEnabled === 'boolean'
+          ? data.analyticsEnabled
+          : DEFAULT_SITE_SETTINGS.analyticsEnabled,
+      updatedAtMs: toMs(data.updatedAt),
+    };
+  } catch {
+    return DEFAULT_SITE_SETTINGS;
+  }
+}
+
+export async function saveSiteSettings(settings: SiteSettings): Promise<void> {
+  const path = 'siteSettings/portfolio';
+  const cleanGithub = settings.githubUsername
+    .trim()
+    .replace(/^@/, '')
+    .replace(/[^a-zA-Z0-9-]/g, '')
+    .slice(0, 60);
+
+  const payload = {
+    githubUsername: cleanGithub || 'PraiseTechzw',
+    availabilityText: clamp(settings.availabilityText, 100) || DEFAULT_SITE_SETTINGS.availabilityText,
+    acceptingProjects: Boolean(settings.acceptingProjects),
+    contactEmail: clamp(settings.contactEmail, 160) || DEFAULT_SITE_SETTINGS.contactEmail,
+    seoTitle: clamp(settings.seoTitle, 90) || DEFAULT_SITE_SETTINGS.seoTitle,
+    seoDescription: clamp(settings.seoDescription, 200) || DEFAULT_SITE_SETTINGS.seoDescription,
+    analyticsEnabled: Boolean(settings.analyticsEnabled),
+    updatedAt: serverTimestamp(),
+  };
+
+  try {
+    await setDoc(doc(db, 'siteSettings', 'portfolio'), payload);
+    await logAdminActivity('Saved portfolio settings', payload.githubUsername, 'settings');
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function fetchCvConfig(): Promise<CvConfig> {
+  try {
+    const snap = await getDoc(doc(db, 'siteSettings', 'cv'));
+    if (!snap.exists()) return DEFAULT_CV_CONFIG;
+    const data = snap.data();
+    return {
+      fullName: String(data.fullName ?? DEFAULT_CV_CONFIG.fullName),
+      brandName: String(data.brandName ?? DEFAULT_CV_CONFIG.brandName),
+      headline: String(data.headline ?? DEFAULT_CV_CONFIG.headline),
+      location: String(data.location ?? DEFAULT_CV_CONFIG.location),
+      email: String(data.email ?? DEFAULT_CV_CONFIG.email),
+      phone: String(data.phone ?? ''),
+      website: String(data.website ?? DEFAULT_CV_CONFIG.website),
+      availability: String(data.availability ?? DEFAULT_CV_CONFIG.availability),
+      summary: String(data.summary ?? DEFAULT_CV_CONFIG.summary),
+      languages: Array.isArray(data.languages)
+        ? data.languages.map(String).filter(Boolean).slice(0, 10)
+        : DEFAULT_CV_CONFIG.languages,
+      certifications: Array.isArray(data.certifications)
+        ? data.certifications.map(String).filter(Boolean).slice(0, 15)
+        : [],
+      showFeaturedProducts:
+        typeof data.showFeaturedProducts === 'boolean' ? data.showFeaturedProducts : true,
+      showWebPlatforms:
+        typeof data.showWebPlatforms === 'boolean' ? data.showWebPlatforms : true,
+      experience: Array.isArray(data.experience)
+        ? data.experience.slice(0, 12).map((item, idx) => ({
+            id: String((item as Record<string, unknown>)?.id ?? `exp-${idx}`),
+            role: clamp(String((item as Record<string, unknown>)?.role ?? ''), 100),
+            organization: clamp(String((item as Record<string, unknown>)?.organization ?? ''), 100),
+            location: clamp(String((item as Record<string, unknown>)?.location ?? ''), 80),
+            period: clamp(String((item as Record<string, unknown>)?.period ?? ''), 60),
+            summary: clamp(String((item as Record<string, unknown>)?.summary ?? ''), 500),
+            highlights: Array.isArray((item as Record<string, unknown>)?.highlights)
+              ? ((item as Record<string, unknown>).highlights as unknown[])
+                  .map((h) => clamp(String(h ?? ''), 240))
+                  .filter(Boolean)
+                  .slice(0, 6)
+              : [],
+          }))
+        : DEFAULT_CV_CONFIG.experience,
+      education: Array.isArray(data.education)
+        ? data.education.slice(0, 10).map((item, idx) => ({
+            id: String((item as Record<string, unknown>)?.id ?? `edu-${idx}`),
+            qualification: clamp(String((item as Record<string, unknown>)?.qualification ?? ''), 120),
+            institution: clamp(String((item as Record<string, unknown>)?.institution ?? ''), 120),
+            location: clamp(String((item as Record<string, unknown>)?.location ?? ''), 80),
+            period: clamp(String((item as Record<string, unknown>)?.period ?? ''), 60),
+            details: clamp(String((item as Record<string, unknown>)?.details ?? ''), 300),
+          }))
+        : [],
+      skillGroups: Array.isArray(data.skillGroups)
+        ? data.skillGroups.slice(0, 8).map((item, idx) => ({
+            id: String((item as Record<string, unknown>)?.id ?? `sg-${idx}`),
+            label: clamp(String((item as Record<string, unknown>)?.label ?? ''), 60),
+            items: Array.isArray((item as Record<string, unknown>)?.items)
+              ? ((item as Record<string, unknown>).items as unknown[])
+                  .map((s) => clamp(String(s ?? ''), 40))
+                  .filter(Boolean)
+                  .slice(0, 16)
+              : [],
+          }))
+        : DEFAULT_CV_CONFIG.skillGroups,
+      updatedAtMs: toMs(data.updatedAt),
+    };
+  } catch {
+    return DEFAULT_CV_CONFIG;
+  }
+}
+
+export async function saveCvConfig(cv: CvConfig): Promise<void> {
+  const path = 'siteSettings/cv';
+  const payload = {
+    fullName: clamp(cv.fullName, 100) || DEFAULT_CV_CONFIG.fullName,
+    brandName: clamp(cv.brandName, 80) || DEFAULT_CV_CONFIG.brandName,
+    headline: clamp(cv.headline, 120) || DEFAULT_CV_CONFIG.headline,
+    location: clamp(cv.location, 100) || DEFAULT_CV_CONFIG.location,
+    email: clamp(cv.email, 160) || DEFAULT_CV_CONFIG.email,
+    phone: clamp(cv.phone, 40),
+    website: clamp(cv.website, 160) || DEFAULT_CV_CONFIG.website,
+    availability: clamp(cv.availability, 140),
+    summary: clamp(cv.summary, 1200) || DEFAULT_CV_CONFIG.summary,
+    languages: cv.languages.map((l) => clamp(l, 40)).filter(Boolean).slice(0, 10),
+    certifications: cv.certifications.map((c) => clamp(c, 160)).filter(Boolean).slice(0, 15),
+    showFeaturedProducts: Boolean(cv.showFeaturedProducts),
+    showWebPlatforms: Boolean(cv.showWebPlatforms),
+    experience: cv.experience.slice(0, 12).map((e, i) => ({
+      id: clamp(e.id || `exp-${i}`, 40),
+      role: clamp(e.role, 100),
+      organization: clamp(e.organization, 100),
+      location: clamp(e.location, 80),
+      period: clamp(e.period, 60),
+      summary: clamp(e.summary, 500),
+      highlights: e.highlights.map((h) => clamp(h, 240)).filter(Boolean).slice(0, 6),
+    })),
+    education: cv.education.slice(0, 10).map((ed, i) => ({
+      id: clamp(ed.id || `edu-${i}`, 40),
+      qualification: clamp(ed.qualification, 120),
+      institution: clamp(ed.institution, 120),
+      location: clamp(ed.location, 80),
+      period: clamp(ed.period, 60),
+      details: clamp(ed.details, 300),
+    })),
+    skillGroups: cv.skillGroups.slice(0, 8).map((sg, i) => ({
+      id: clamp(sg.id || `sg-${i}`, 40),
+      label: clamp(sg.label, 60),
+      items: sg.items.map((item) => clamp(item, 40)).filter(Boolean).slice(0, 16),
+    })),
+    updatedAt: serverTimestamp(),
+  };
+
+  try {
+    await setDoc(doc(db, 'siteSettings', 'cv'), payload);
+    await logAdminActivity('Updated live CV', payload.fullName, 'cv');
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
   }
 }

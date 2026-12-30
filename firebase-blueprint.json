@@ -177,6 +177,10 @@
           "type": "string",
           "maxLength": 240
         },
+        "repoUrl": {
+          "type": "string",
+          "maxLength": 240
+        },
         "published": {
           "type": "boolean"
         },
@@ -214,6 +218,59 @@
         "updatedAt"
       ]
     },
+    "TrafficEvent": {
+      "title": "TrafficEvent",
+      "description": "Anonymous portfolio interaction event containing zero PII.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "page_view",
+            "project_open",
+            "cv_open",
+            "skill_tree_open",
+            "brief_open",
+            "brief_submit",
+            "outbound_click"
+          ]
+        },
+        "target": { "type": "string", "maxLength": 80 },
+        "source": {
+          "type": "string",
+          "enum": ["direct", "google", "github", "linkedin", "x", "social", "referral"]
+        },
+        "device": { "type": "string", "enum": ["desktop", "mobile", "tablet"] },
+        "dayKey": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["type", "target", "source", "device", "dayKey", "createdAt"]
+    },
+    "SiteSettings": {
+      "title": "SiteSettings",
+      "description": "Publicly readable portfolio settings editable only by administrators.",
+      "type": "object",
+      "properties": {
+        "githubUsername": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "availabilityText": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "acceptingProjects": { "type": "boolean" },
+        "contactEmail": { "type": "string", "format": "email", "maxLength": 160 },
+        "seoTitle": { "type": "string", "minLength": 5, "maxLength": 90 },
+        "seoDescription": { "type": "string", "minLength": 10, "maxLength": 200 },
+        "analyticsEnabled": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "githubUsername",
+        "availabilityText",
+        "acceptingProjects",
+        "contactEmail",
+        "seoTitle",
+        "seoDescription",
+        "analyticsEnabled",
+        "updatedAt"
+      ]
+    },
     "ActivityLog": {
       "title": "ActivityLog",
       "description": "Immutable admin dashboard event record.",
@@ -231,7 +288,7 @@
         },
         "kind": {
           "type": "string",
-          "enum": ["brief", "project", "system", "auth"]
+          "enum": ["brief", "project", "system", "auth", "github", "settings", "seo"]
         },
         "actorEmail": {
           "type": "string",
@@ -257,6 +314,14 @@
     "/managedProjects/{projectId}": {
       "schema": { "$ref": "#/entities/ManagedProject" },
       "description": "Portfolio project records editable by administrators."
+    },
+    "/trafficEvents/{eventId}": {
+      "schema": { "$ref": "#/entities/TrafficEvent" },
+      "description": "Anonymous visitor analytics events (public create-only, admin-only read)."
+    },
+    "/siteSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/SiteSettings" },
+      "description": "Global portfolio configuration (public get on portfolio doc, admin-only write)."
     },
     "/activityLogs/{logId}": {
       "schema": { "$ref": "#/entities/ActivityLog" },

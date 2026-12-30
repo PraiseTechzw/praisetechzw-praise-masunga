@@ -1,0 +1,32 @@
+# PraiseTechzw — Praise Masunga
+
+> Software Engineer & Product Builder based in Chinhoyi, Zimbabwe, building Android apps, desktop tools, AI companions, and full-stack web platforms.
+
+## Overview
+- Website: https://www.praisetechzw.co.zw
+- Brand: PraiseTechzw
+- Founder & Engineer: Praise Masunga
+- Location: Chinhoyi, Zimbabwe (Serving Harare & Remote worldwide)
+- Contact: praisetechzw@gmail.com
+- GitHub: https://github.com/PraiseTechzw
+- LinkedIn: https://www.linkedin.com/in/praisemasunga/
+- X (Twitter): https://x.com/praisetech_zw
+
+## Featured Products
+- AirLink: Encrypted offline P2P file and folder sharing between Android, Linux, and Windows (Kotlin, ECDH P-256, AES-256-GCM).
+- WordVerse: 90 word games, eight themed collections, 900 stages on Android (Kotlin, Jetpack Compose, Room, Firebase AI Logic).
+- Tsoro: Digital collection of four traditional Southern African strategy board games with offline AI and online multiplayer.
+- ORIA: Offline-first Bible sanctuary supporting phones, tablets, and Wear OS.
+- Campus Market (campusmarket.co.zw): Student marketplace platform connecting university communities in Zimbabwe.
+- PayYigi: Android crypto-to-Naira off-ramp application for Bitcoin, USDT, and Solana.
+- NeriaAI: AI wellness companion with guided exercises and campus support resources.
+
+## Client & Institutional Web Platforms
+- Mitchell College (mitchellcollege.ac.zw): School platform for ZIMSEC & Cambridge programmes and admissions.
+- GlobeDk Elite Academy (globedk.co.zw): Online O-Level and A-Level academy portal.
+- Welfare Trust of Zimbabwe (welfaretrust.co.zw): Institutional trust website for community training and healthcare education.
+- Appixia Softwares (appixiasoftwares.co.zw): B2B agency platform for software, solar, Starlink, and CCTV infrastructure.
+- Wils Hotel Supreme (wheels-hotel-management.vercel.app): Conference room-block booking portal.
+
+## Core Technologies
+Kotlin, Android, Jetpack Compose, Flutter, TypeScript, Python, React, Next.js, Tailwind CSS, Node.js, Firebase, Supabase, PostgreSQL, Room, Cryptography, Docker.

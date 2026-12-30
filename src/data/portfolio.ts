@@ -714,7 +714,7 @@ export const TIMELINE: TimelineMilestone[] = [
     year: 'Software',
     role: 'Lead Developer',
     org: 'PraiseTechzw',
-    location: 'Harare & Remote',
+    location: 'Chinhoyi, ZW & Remote',
     headline: 'Mobile apps, desktop tools & cultural games',
     description:
       'Building AirLink, WordVerse, Tsoro, ORIA, PayYigi, and NeriaAI alongside web platforms for schools and organisations.',

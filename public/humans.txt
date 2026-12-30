@@ -1,0 +1,14 @@
+/* TEAM */
+  Software Engineer & Product Builder: Praise Masunga (PraiseTechzw)
+  Site: https://www.praisetechzw.co.zw
+  GitHub: https://github.com/PraiseTechzw
+  Contact: praisetechzw [at] gmail.com
+  Location: Chinhoyi, Zimbabwe
+
+/* THANKS */
+  Open source tools: React, TypeScript, Vite, Tailwind CSS, Framer Motion, Firebase, Recharts, Lucide.
+
+/* SITE */
+  Last update: 2026-12-30
+  Language: English
+  Standards: HTML5, CSS3, ES2022, WCAG AA

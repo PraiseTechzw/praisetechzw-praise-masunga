@@ -90,10 +90,16 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       await signInWithPopup(auth, googleProvider);
     } catch (error) {
       const code = (error as { code?: string })?.code ?? '';
-      if (code === 'auth/popup-closed-by-user') {
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
         setAuthError('Sign-in popup was closed before completing.');
       } else if (code === 'auth/popup-blocked') {
         setAuthError('Browser blocked the sign-in popup. Please allow popups for this site.');
+      } else if (code === 'auth/unauthorized-domain') {
+        setAuthError(
+          `This domain (${window.location.hostname}) is not authorized in Firebase Auth yet. Add www.praisetechzw.co.zw and praisetechzw.co.zw under Firebase Console → Authentication → Settings → Authorized domains.`
+        );
+      } else if (code === 'auth/network-request-failed') {
+        setAuthError('Network error reaching Firebase Auth. Check your connection and try again.');
       } else {
         setAuthError(
           error instanceof Error ? error.message : 'Unable to sign in with Google right now.'

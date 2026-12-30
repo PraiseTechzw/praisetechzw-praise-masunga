@@ -23,6 +23,8 @@ interface HeroProps {
   soundOn: boolean;
   onToggleSound: () => void;
   onStartProject: () => void;
+  availabilityText?: string;
+  acceptingProjects?: boolean;
 }
 
 const EASE_OUT_EXPO = [0.16, 1, 0.3, 1] as const;
@@ -33,6 +35,8 @@ export const Hero: React.FC<HeroProps> = ({
   soundOn,
   onToggleSound,
   onStartProject,
+  availabilityText = 'Available for roles & product builds',
+  acceptingProjects = true,
 }) => {
   const [imgFailed, setImgFailed] = useState(false);
 
@@ -63,17 +67,25 @@ export const Hero: React.FC<HeroProps> = ({
           {/* Availability Lockup */}
           <div className="inline-flex items-center gap-2.5 text-[13px] font-medium text-[#464264] dark:text-[#C5BFDF]">
             <span className="relative flex h-2.5 w-2.5 shrink-0" aria-hidden="true">
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-500/45" />
-              <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.65)]" />
+              {acceptingProjects && (
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-500/45" />
+              )}
+              <span
+                className={`relative inline-flex h-2.5 w-2.5 rounded-full ${
+                  acceptingProjects
+                    ? 'bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.65)]'
+                    : 'bg-amber-500 shadow-[0_0_8px_rgba(245,158,11,0.6)]'
+                }`}
+              />
             </span>
             <span className="font-semibold text-[#23184E] dark:text-white">
-              Available for roles &amp; product builds
+              {availabilityText}
             </span>
             <span className="hidden sm:inline text-[var(--ink-muted)]" aria-hidden="true">
               ·
             </span>
             <span className="hidden sm:inline text-[var(--ink-muted)]">
-              Harare, ZW &amp; remote
+              Chinhoyi, ZW &amp; remote
             </span>
           </div>
 

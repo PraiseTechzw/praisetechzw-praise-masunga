@@ -20,14 +20,21 @@ import {
   TrendingUp,
   ChevronRight,
   ChevronDown,
+  Download,
+  MapPin,
+  Mail,
+  Phone,
+  Briefcase,
+  GraduationCap,
+  Award,
 } from 'lucide-react';
 import {
   ProjectItem,
   ResearchNote,
-  TIMELINE,
   PROJECTS,
   SOCIAL_LINKS,
 } from '../data/portfolio';
+import { CvConfig, DEFAULT_CV_CONFIG } from '../data/cv';
 import { BrandMark } from './BrandMark';
 import { LiquidButton } from './LiquidButton';
 import { TechLogo } from './TechLogo';
@@ -274,6 +281,66 @@ interface PortfolioModalsProps {
   cvOpen: boolean;
   onCloseCV: () => void;
   onStartProject: (reference?: string) => void;
+  cvConfig?: CvConfig;
+}
+
+function buildPlainTextCv(cv: CvConfig): string {
+  const lines: string[] = [
+    cv.fullName.toUpperCase(),
+    `${cv.headline} | ${cv.brandName}`,
+    [cv.location, cv.email, cv.phone, cv.website].filter(Boolean).join(' · '),
+    '',
+    'PROFILE',
+    cv.summary,
+    '',
+  ];
+  if (cv.skillGroups.length > 0) {
+    lines.push('TECHNICAL SKILLS');
+    cv.skillGroups.forEach((sg) => {
+      if (sg.items.length > 0) lines.push(`- ${sg.label}: ${sg.items.join(', ')}`);
+    });
+    lines.push('');
+  }
+  if (cv.experience.length > 0) {
+    lines.push('EXPERIENCE & LEADERSHIP');
+    cv.experience.forEach((exp) => {
+      lines.push(`${exp.role} — ${exp.organization} (${exp.period}) | ${exp.location}`);
+      if (exp.summary) lines.push(`  ${exp.summary}`);
+      exp.highlights.filter(Boolean).forEach((h) => lines.push(`  * ${h}`));
+    });
+    lines.push('');
+  }
+  if (cv.education.length > 0) {
+    lines.push('EDUCATION');
+    cv.education.forEach((ed) => {
+      lines.push(`${ed.qualification} — ${ed.institution} (${ed.period}) | ${ed.location}`);
+      if (ed.details) lines.push(`  ${ed.details}`);
+    });
+    lines.push('');
+  }
+  if (cv.showFeaturedProducts) {
+    lines.push('SELECTED PRODUCTS');
+    PROJECTS.filter((p) => p.group === 'product').forEach((p) => {
+      lines.push(`- ${p.name}: ${p.subtitle} (${p.stack.join(', ')})`);
+    });
+    lines.push('');
+  }
+  if (cv.showWebPlatforms) {
+    lines.push('CLIENT & INSTITUTIONAL WEB PLATFORMS');
+    PROJECTS.filter((p) => p.group === 'platform').forEach((p) => {
+      lines.push(`- ${p.name} (${p.domain ?? p.liveUrl ?? ''})`);
+    });
+    lines.push('');
+  }
+  if (cv.certifications.length > 0) {
+    lines.push('CERTIFICATIONS & ACHIEVEMENTS');
+    cv.certifications.forEach((c) => lines.push(`- ${c}`));
+    lines.push('');
+  }
+  if (cv.languages.length > 0) {
+    lines.push(`LANGUAGES: ${cv.languages.join(', ')}`);
+  }
+  return lines.join('\n');
 }
 
 export const PortfolioModals: React.FC<PortfolioModalsProps> = ({
@@ -284,13 +351,13 @@ export const PortfolioModals: React.FC<PortfolioModalsProps> = ({
   cvOpen,
   onCloseCV,
   onStartProject,
+  cvConfig = DEFAULT_CV_CONFIG,
 }) => {
   const [cvCopied, setCvCopied] = useState(false);
 
   const handleCopyCvSummary = async () => {
     playChime();
-    const text =
-      'Praise Masunga (PraiseTechzw) — Software Engineer & Product Builder based in Harare, Zimbabwe (Remote). Featured products: AirLink, WordVerse, Tsoro, ORIA — Offline Bible Sanctuary, Campus Market (Founder & CEO), PayYigi, and NeriaAI. Web platforms: Mitchell College, GlobeDk Elite Academy, Welfare Trust of Zimbabwe, Appixia Softwares, and Wils Hotel Supreme Conference Booking Portal. Contact: praisetechzw@gmail.com | linkedin.com/in/praisemasunga | github.com/PraiseTechzw | praisetech.tech';
+    const text = buildPlainTextCv(cvConfig);
     try {
       await navigator.clipboard.writeText(text);
     } catch {
@@ -298,6 +365,18 @@ export const PortfolioModals: React.FC<PortfolioModalsProps> = ({
     }
     setCvCopied(true);
     window.setTimeout(() => setCvCopied(false), 2000);
+  };
+
+  const handleDownloadCvTxt = () => {
+    playPop();
+    const text = buildPlainTextCv(cvConfig);
+    const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${cvConfig.fullName.toLowerCase().replace(/\s+/g, '-')}-cv.txt`;
+    a.click();
+    URL.revokeObjectURL(url);
   };
 
   return (
@@ -636,43 +715,54 @@ export const PortfolioModals: React.FC<PortfolioModalsProps> = ({
         </DrawerShell>
       )}
 
-      {/* Printable Interactive CV Sidebar Drawer */}
+      {/* Printable Configurable CV Sidebar Drawer */}
       {cvOpen && (
         <DrawerShell
           key="cv-drawer"
           onClose={onCloseCV}
           title="Curriculum Vitae"
-          subtitle="Praise Masunga · PraiseTechzw"
-          label="Praise Masunga curriculum vitae"
+          subtitle={`${cvConfig.fullName} · ${cvConfig.brandName}`}
+          label={`${cvConfig.fullName} curriculum vitae`}
           footer={
-            <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
-              <LiquidButton
-                variant="gold"
-                surface="auto"
-                onClick={() => {
-                  playTick();
-                  window.print();
-                }}
-                className="px-5 py-2.5 text-xs"
-              >
-                <Printer className="liquid-accent-icon h-4 w-4" aria-hidden="true" />
-                <span>Print / Save PDF</span>
-              </LiquidButton>
+            <div className="flex flex-wrap items-center justify-between gap-2.5 print:hidden">
+              <div className="flex flex-wrap items-center gap-2">
+                <LiquidButton
+                  variant="gold"
+                  surface="auto"
+                  onClick={() => {
+                    playTick();
+                    window.print();
+                  }}
+                  className="px-4.5 py-2.5 text-xs"
+                >
+                  <Printer className="liquid-accent-icon h-4 w-4" aria-hidden="true" />
+                  <span>Print / Save PDF</span>
+                </LiquidButton>
+
+                <button
+                  type="button"
+                  onClick={handleDownloadCvTxt}
+                  className="neu-raised-sm neu-raised-hover inline-flex items-center gap-1.5 rounded-full px-3.5 py-2.5 text-xs font-semibold text-[var(--ink-primary)]"
+                >
+                  <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Download .txt</span>
+                </button>
+              </div>
 
               <button
                 type="button"
                 onClick={handleCopyCvSummary}
-                className="neu-raised-sm neu-raised-hover inline-flex items-center gap-2 rounded-full px-4 py-2.5 text-xs font-semibold text-[var(--ink-primary)]"
+                className="neu-raised-sm neu-raised-hover inline-flex items-center gap-1.5 rounded-full px-3.5 py-2.5 text-xs font-semibold text-[var(--ink-primary)]"
               >
                 {cvCopied ? (
                   <>
                     <Check className="h-4 w-4 text-emerald-500" aria-hidden="true" />
-                    <span>Summary Copied</span>
+                    <span>Copied</span>
                   </>
                 ) : (
                   <>
-                    <Copy className="h-4 w-4" aria-hidden="true" />
-                    <span>Copy Summary</span>
+                    <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Copy Text</span>
                   </>
                 )}
               </button>
@@ -681,128 +771,247 @@ export const PortfolioModals: React.FC<PortfolioModalsProps> = ({
         >
           <div id="printable-cv" className="p-6 sm:p-8 space-y-6">
             {/* Identity Header */}
-            <div className="flex items-center gap-4">
-              <BrandMark size={44} />
-              <div>
-                <h4 className="font-display text-2xl font-extrabold tracking-tight text-[var(--ink-primary)]">
-                  Praise Masunga
-                </h4>
-                <p className="text-sm font-semibold text-[var(--accent-violet)]">
-                  Software Engineer &amp; Product Builder
-                </p>
-                <p className="mt-0.5 text-xs text-[var(--ink-muted)]">
-                  Harare, Zimbabwe &amp; Remote · praisetechzw@gmail.com
-                </p>
+            <div className="space-y-3 border-b border-[var(--hairline)] pb-5">
+              <div className="flex items-start gap-4">
+                <BrandMark size={48} />
+                <div className="min-w-0">
+                  <h4 className="font-display text-2xl font-extrabold tracking-tight text-[var(--ink-primary)] leading-tight">
+                    {cvConfig.fullName}
+                  </h4>
+                  <p className="text-sm font-semibold text-[var(--accent-violet)]">
+                    {cvConfig.headline}
+                  </p>
+                  {cvConfig.availability && (
+                    <p className="mt-1 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+                      {cvConfig.availability}
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-[var(--ink-muted)]">
+                <span className="inline-flex items-center gap-1">
+                  <MapPin className="h-3.5 w-3.5 text-[var(--accent-orange)]" aria-hidden="true" />
+                  {cvConfig.location}
+                </span>
+                <a
+                  href={`mailto:${cvConfig.email}`}
+                  className="inline-flex items-center gap-1 hover:text-[var(--ink-primary)]"
+                >
+                  <Mail className="h-3.5 w-3.5 text-[var(--accent-violet)]" aria-hidden="true" />
+                  {cvConfig.email}
+                </a>
+                {cvConfig.phone && (
+                  <span className="inline-flex items-center gap-1">
+                    <Phone className="h-3.5 w-3.5" aria-hidden="true" />
+                    {cvConfig.phone}
+                  </span>
+                )}
+                <a
+                  href={cvConfig.website}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 hover:text-[var(--ink-primary)]"
+                >
+                  <Globe className="h-3.5 w-3.5" aria-hidden="true" />
+                  {cvConfig.website.replace(/^https?:\/\//, '')}
+                </a>
               </div>
             </div>
 
             {/* Profile Summary */}
             <div className="rounded-[22px] neu-inset-sm p-5">
-              <h5 className="type-eyebrow text-[var(--ink-muted)]">
-                Profile
-              </h5>
+              <h5 className="type-eyebrow text-[var(--ink-muted)]">Profile</h5>
               <p className="mt-2 text-sm leading-relaxed text-[var(--ink-secondary)]">
-                Software engineer and product builder creating mobile apps, encrypted
-                desktop tools, cultural games, AI companions, and live web platforms for
-                schools, trusts, and businesses in Zimbabwe and beyond.
+                {cvConfig.summary}
               </p>
             </div>
 
-            {/* Roles & Leadership */}
-            <div>
-              <h5 className="type-eyebrow text-[var(--ink-muted)]">
-                Roles &amp; Leadership
-              </h5>
-              <div className="mt-3 space-y-2.5">
-                {TIMELINE.map((m) => (
-                  <div
-                    key={m.org}
-                    className="neu-raised-sm flex items-center justify-between gap-3 rounded-2xl px-4 py-3 text-sm"
-                  >
-                    <div className="min-w-0">
-                      <p className="font-semibold text-[var(--ink-primary)] truncate">
-                        {m.role}
-                      </p>
-                      <p className="text-xs text-[var(--ink-muted)] truncate">
-                        {m.org} · {m.location}
+            {/* Grouped Skills */}
+            {cvConfig.skillGroups.length > 0 && (
+              <div>
+                <h5 className="type-eyebrow text-[var(--ink-muted)]">Technical Skills</h5>
+                <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {cvConfig.skillGroups.map((sg) => (
+                    <div key={sg.id} className="rounded-2xl neu-raised-sm px-4 py-3">
+                      <p className="text-[11px] font-bold text-[var(--ink-primary)]">{sg.label}</p>
+                      <p className="mt-1 text-xs leading-relaxed text-[var(--ink-secondary)]">
+                        {sg.items.filter(Boolean).join(' · ')}
                       </p>
                     </div>
-                    <span className="type-meta text-[var(--accent-orange)] shrink-0">
-                      {m.highlightMetric}
-                    </span>
-                  </div>
-                ))}
+                  ))}
+                </div>
               </div>
-            </div>
+            )}
 
-            {/* Featured Products List */}
-            <div>
-              <h5 className="type-eyebrow text-[var(--ink-muted)]">
-                Featured Products
-              </h5>
-              <div className="mt-3 space-y-2.5">
-                {PROJECTS.filter((p) => p.group === 'product').map((p) => (
-                  <div key={p.id} className="rounded-2xl neu-inset-sm p-3.5">
-                    <div className="flex items-baseline justify-between gap-2">
-                      <p className="font-display text-sm font-bold text-[var(--ink-primary)]">
-                        {p.name}
-                      </p>
-                      {p.version && (
-                        <span className="type-meta text-[var(--accent-orange)]">
-                          {p.version}
+            {/* Experience & Leadership */}
+            {cvConfig.experience.length > 0 && (
+              <div>
+                <h5 className="inline-flex items-center gap-1.5 type-eyebrow text-[var(--ink-muted)]">
+                  <Briefcase className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Experience &amp; Leadership</span>
+                </h5>
+                <div className="mt-3 space-y-3">
+                  {cvConfig.experience.map((exp) => (
+                    <div key={exp.id} className="rounded-2xl neu-raised-sm p-4 space-y-2">
+                      <div className="flex flex-wrap items-baseline justify-between gap-2">
+                        <div>
+                          <p className="font-display text-sm font-bold text-[var(--ink-primary)]">
+                            {exp.role}
+                          </p>
+                          <p className="text-xs font-medium text-[var(--accent-violet)]">
+                            {exp.organization} · {exp.location}
+                          </p>
+                        </div>
+                        <span className="type-meta text-[var(--accent-orange)] shrink-0">
+                          {exp.period}
                         </span>
+                      </div>
+                      {exp.summary && (
+                        <p className="text-xs leading-relaxed text-[var(--ink-secondary)]">
+                          {exp.summary}
+                        </p>
+                      )}
+                      {exp.highlights.filter(Boolean).length > 0 && (
+                        <ul className="list-disc pl-4 space-y-1 text-xs text-[var(--ink-secondary)]">
+                          {exp.highlights.filter(Boolean).map((item, i) => (
+                            <li key={i}>{item}</li>
+                          ))}
+                        </ul>
                       )}
                     </div>
-                    <p className="mt-0.5 text-xs text-[var(--ink-secondary)]">
-                      {p.subtitle} · {p.stack.join(', ')}
-                    </p>
-                  </div>
-                ))}
+                  ))}
+                </div>
               </div>
-            </div>
+            )}
+
+            {/* Education */}
+            {cvConfig.education.length > 0 && (
+              <div>
+                <h5 className="inline-flex items-center gap-1.5 type-eyebrow text-[var(--ink-muted)]">
+                  <GraduationCap className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Education</span>
+                </h5>
+                <div className="mt-3 space-y-2.5">
+                  {cvConfig.education.map((edu) => (
+                    <div key={edu.id} className="rounded-2xl neu-inset-sm p-4">
+                      <div className="flex flex-wrap items-baseline justify-between gap-2">
+                        <p className="font-display text-sm font-bold text-[var(--ink-primary)]">
+                          {edu.qualification}
+                        </p>
+                        {edu.period && (
+                          <span className="type-meta text-[var(--accent-orange)] shrink-0">
+                            {edu.period}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-[var(--ink-secondary)]">
+                        {edu.institution}
+                        {edu.location ? ` · ${edu.location}` : ''}
+                      </p>
+                      {edu.details && (
+                        <p className="mt-1 text-xs text-[var(--ink-muted)]">{edu.details}</p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Certifications */}
+            {cvConfig.certifications.length > 0 && (
+              <div>
+                <h5 className="inline-flex items-center gap-1.5 type-eyebrow text-[var(--ink-muted)]">
+                  <Award className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Certifications &amp; Achievements</span>
+                </h5>
+                <ul className="mt-2.5 list-disc pl-5 space-y-1 text-xs text-[var(--ink-secondary)]">
+                  {cvConfig.certifications.map((cert, i) => (
+                    <li key={i}>{cert}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {/* Featured Products List */}
+            {cvConfig.showFeaturedProducts && (
+              <div>
+                <h5 className="type-eyebrow text-[var(--ink-muted)]">Selected Products</h5>
+                <div className="mt-3 space-y-2">
+                  {PROJECTS.filter((p) => p.group === 'product').map((p) => (
+                    <div key={p.id} className="rounded-2xl neu-inset-sm px-4 py-3">
+                      <div className="flex items-baseline justify-between gap-2">
+                        <p className="font-display text-sm font-bold text-[var(--ink-primary)]">
+                          {p.name}
+                        </p>
+                        {p.version && (
+                          <span className="type-meta text-[var(--accent-orange)]">
+                            {p.version}
+                          </span>
+                        )}
+                      </div>
+                      <p className="mt-0.5 text-xs text-[var(--ink-secondary)]">
+                        {p.subtitle} · {p.stack.join(', ')}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {/* Websites & Systems */}
-            <div>
-              <h5 className="type-eyebrow text-[var(--ink-muted)]">
-                Websites &amp; Institutional Systems
-              </h5>
-              <div className="mt-3 space-y-2">
-                {PROJECTS.filter((p) => p.group === 'platform').map((p) => (
-                  <a
-                    key={p.id}
-                    href={p.liveUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="neu-raised-sm neu-raised-hover flex items-center justify-between gap-3 rounded-2xl px-4 py-2.5 text-xs font-semibold text-[var(--ink-primary)] hover:text-[var(--accent-violet)]"
-                  >
-                    <span className="truncate">{p.name}</span>
-                    <span className="inline-flex items-center gap-1 type-meta text-[var(--ink-muted)] shrink-0">
-                      <span>{p.domain}</span>
-                      <ArrowUpRight className="h-3 w-3" aria-hidden="true" />
-                    </span>
-                  </a>
-                ))}
+            {cvConfig.showWebPlatforms && (
+              <div>
+                <h5 className="type-eyebrow text-[var(--ink-muted)]">
+                  Websites &amp; Institutional Systems
+                </h5>
+                <div className="mt-3 space-y-2">
+                  {PROJECTS.filter((p) => p.group === 'platform').map((p) => (
+                    <a
+                      key={p.id}
+                      href={p.liveUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="neu-raised-sm neu-raised-hover flex items-center justify-between gap-3 rounded-2xl px-4 py-2.5 text-xs font-semibold text-[var(--ink-primary)] hover:text-[var(--accent-violet)]"
+                    >
+                      <span className="truncate">{p.name}</span>
+                      <span className="inline-flex items-center gap-1 type-meta text-[var(--ink-muted)] shrink-0">
+                        <span>{p.domain}</span>
+                        <ArrowUpRight className="h-3 w-3" aria-hidden="true" />
+                      </span>
+                    </a>
+                  ))}
+                </div>
               </div>
-            </div>
+            )}
 
-            {/* Connected Profiles */}
-            <div className="border-t border-[var(--hairline)] pt-5">
-              <h5 className="type-eyebrow text-[var(--ink-muted)]">
-                Online Profiles
-              </h5>
-              <div className="mt-3 flex flex-wrap gap-2">
-                {SOCIAL_LINKS.map((social) => (
-                  <a
-                    key={social.id}
-                    href={social.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className={`neu-raised-sm neu-raised-hover inline-flex items-center gap-1.5 rounded-full border border-transparent px-3.5 py-1.5 text-xs font-semibold text-[var(--ink-secondary)] ${social.hoverClass}`}
-                  >
-                    <SocialIcon platform={social.id} className="h-3.5 w-3.5" />
-                    <span>{social.label}</span>
-                  </a>
-                ))}
+            {/* Languages & Online Profiles */}
+            <div className="border-t border-[var(--hairline)] pt-5 space-y-4">
+              {cvConfig.languages.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <span className="type-eyebrow text-[var(--ink-muted)]">Languages:</span>
+                  <span className="font-medium text-[var(--ink-secondary)]">
+                    {cvConfig.languages.join(' · ')}
+                  </span>
+                </div>
+              )}
+
+              <div>
+                <h5 className="type-eyebrow text-[var(--ink-muted)]">Online Profiles</h5>
+                <div className="mt-2.5 flex flex-wrap gap-2">
+                  {SOCIAL_LINKS.map((social) => (
+                    <a
+                      key={social.id}
+                      href={social.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={`neu-raised-sm neu-raised-hover inline-flex items-center gap-1.5 rounded-full border border-transparent px-3.5 py-1.5 text-xs font-semibold text-[var(--ink-secondary)] ${social.hoverClass}`}
+                    >
+                      <SocialIcon platform={social.id} className="h-3.5 w-3.5" />
+                      <span>{social.label}</span>
+                    </a>
+                  ))}
+                </div>
               </div>
             </div>
           </div>

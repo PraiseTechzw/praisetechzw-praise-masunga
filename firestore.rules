@@ -151,6 +151,7 @@ service cloud.firestore {
           'summary',
           'stack',
           'liveUrl',
+          'repoUrl',
           'published',
           'featured',
           'ownerId',
@@ -166,6 +167,7 @@ service cloud.firestore {
         && isValidString(data.summary, 1, 600)
         && isValidStringList(data.stack, 10)
         && isValidString(data.liveUrl, 0, 240)
+        && (!('repoUrl' in data) || isValidString(data.repoUrl, 0, 240))
         && data.published is bool
         && data.featured is bool
         && isValidString(data.ownerId, 1, 128)
@@ -178,9 +180,136 @@ service cloud.firestore {
         && data.keys().hasOnly(['action', 'target', 'kind', 'actorEmail', 'createdAt'])
         && isValidString(data.action, 1, 80)
         && isValidString(data.target, 1, 120)
-        && (data.kind == 'brief' || data.kind == 'project' || data.kind == 'system' || data.kind == 'auth')
+        && (
+          data.kind == 'brief'
+          || data.kind == 'project'
+          || data.kind == 'system'
+          || data.kind == 'auth'
+          || data.kind == 'github'
+          || data.kind == 'settings'
+          || data.kind == 'seo'
+          || data.kind == 'cv'
+        )
         && isValidString(data.actorEmail, 0, 160)
         && data.createdAt is timestamp;
+    }
+
+    function isValidTrafficEvent(data) {
+      return data.keys().hasAll(['type', 'target', 'source', 'device', 'dayKey', 'createdAt'])
+        && data.keys().hasOnly(['type', 'target', 'source', 'device', 'dayKey', 'createdAt'])
+        && (
+          data.type == 'page_view'
+          || data.type == 'project_open'
+          || data.type == 'cv_open'
+          || data.type == 'skill_tree_open'
+          || data.type == 'brief_open'
+          || data.type == 'brief_submit'
+          || data.type == 'outbound_click'
+        )
+        && isValidString(data.target, 0, 80)
+        && (
+          data.source == 'direct'
+          || data.source == 'google'
+          || data.source == 'github'
+          || data.source == 'linkedin'
+          || data.source == 'x'
+          || data.source == 'social'
+          || data.source == 'referral'
+        )
+        && (data.device == 'desktop' || data.device == 'mobile' || data.device == 'tablet')
+        && isValidString(data.dayKey, 10, 10)
+        && data.dayKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSiteSettings(data) {
+      return data.keys().hasAll([
+          'githubUsername',
+          'availabilityText',
+          'acceptingProjects',
+          'contactEmail',
+          'seoTitle',
+          'seoDescription',
+          'analyticsEnabled',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'githubUsername',
+          'availabilityText',
+          'acceptingProjects',
+          'contactEmail',
+          'seoTitle',
+          'seoDescription',
+          'analyticsEnabled',
+          'updatedAt'
+        ])
+        && isValidString(data.githubUsername, 1, 60)
+        && data.githubUsername.matches('^[a-zA-Z0-9\\-]+$')
+        && isValidString(data.availabilityText, 1, 100)
+        && data.acceptingProjects is bool
+        && isValidEmail(data.contactEmail)
+        && isValidString(data.seoTitle, 5, 90)
+        && isValidString(data.seoDescription, 10, 200)
+        && data.analyticsEnabled is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCvConfig(data) {
+      return data.keys().hasAll([
+          'fullName',
+          'brandName',
+          'headline',
+          'location',
+          'email',
+          'phone',
+          'website',
+          'availability',
+          'summary',
+          'languages',
+          'certifications',
+          'showFeaturedProducts',
+          'showWebPlatforms',
+          'experience',
+          'education',
+          'skillGroups',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'fullName',
+          'brandName',
+          'headline',
+          'location',
+          'email',
+          'phone',
+          'website',
+          'availability',
+          'summary',
+          'languages',
+          'certifications',
+          'showFeaturedProducts',
+          'showWebPlatforms',
+          'experience',
+          'education',
+          'skillGroups',
+          'updatedAt'
+        ])
+        && isValidString(data.fullName, 1, 100)
+        && isValidString(data.brandName, 1, 80)
+        && isValidString(data.headline, 1, 120)
+        && isValidString(data.location, 1, 100)
+        && isValidEmail(data.email)
+        && isValidString(data.phone, 0, 40)
+        && isValidString(data.website, 0, 160)
+        && isValidString(data.availability, 0, 140)
+        && isValidString(data.summary, 1, 1200)
+        && isValidStringList(data.languages, 10)
+        && isValidStringList(data.certifications, 15)
+        && data.showFeaturedProducts is bool
+        && data.showWebPlatforms is bool
+        && data.experience is list && data.experience.size() <= 12
+        && data.education is list && data.education.size() <= 10
+        && data.skillGroups is list && data.skillGroups.size() <= 8
+        && data.updatedAt is timestamp;
     }
 
     // ───────────────────────────────────────────────────────────────
@@ -259,11 +388,42 @@ service cloud.firestore {
           'summary',
           'stack',
           'liveUrl',
+          'repoUrl',
           'published',
           'featured',
           'updatedAt'
         ]);
       allow delete: if isValidId(projectId) && isAdmin();
+    }
+
+    // Anonymous traffic analytics events — public create-only (zero PII); admin-only read/delete
+    match /trafficEvents/{eventId} {
+      allow get: if isValidId(eventId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(eventId)
+        && isValidTrafficEvent(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(eventId) && isAdmin();
+    }
+
+    // Global portfolio settings & configurable CV — public read; admin-only write
+    match /siteSettings/{settingId} {
+      allow get: if settingId == 'portfolio' || settingId == 'cv';
+      allow list: if false;
+      allow create: if isAdmin()
+        && incoming().updatedAt == request.time
+        && (
+          (settingId == 'portfolio' && isValidSiteSettings(incoming()))
+          || (settingId == 'cv' && isValidCvConfig(incoming()))
+        );
+      allow update: if isAdmin()
+        && incoming().updatedAt == request.time
+        && (
+          (settingId == 'portfolio' && isValidSiteSettings(incoming()))
+          || (settingId == 'cv' && isValidCvConfig(incoming()))
+        );
+      allow delete: if false;
     }
 
     // Admin activity logs — immutable audit feed

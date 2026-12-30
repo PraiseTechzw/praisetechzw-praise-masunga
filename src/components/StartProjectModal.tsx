@@ -25,6 +25,7 @@ import { LiquidButton } from './LiquidButton';
 import { Tooltip } from './Tooltip';
 import { playChime, playClose, playHover, playOpen, playPop, playPress, playTick } from '../utils/sound';
 import { submitProjectBriefToFirestore } from '../lib/adminData';
+import { trackEvent } from '../lib/analytics';
 
 const CONTACT_EMAIL = 'praisetechzw@gmail.com';
 const BRIEFS_STORAGE_KEY = 'praisetechzw-project-briefs';
@@ -289,6 +290,7 @@ export const StartProjectModal: React.FC<StartProjectModalProps> = ({
     }).catch(() => {
       // Local receipt remains saved even if offline
     });
+    void trackEvent('brief_submit', brief.projectType);
     playChime();
     setViewMode('submitted');
   };
