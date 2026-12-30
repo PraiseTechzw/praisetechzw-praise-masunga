@@ -24,6 +24,7 @@ import {
   deleteWorkspaceSprint,
   saveWorkspaceSprint,
 } from '../../lib/projectOsExtras';
+import { SprintBurndownChart } from './SprintBurndownChart';
 
 interface WorkspaceSprintsViewProps {
   sprints: WorkspaceSprint[];
@@ -266,6 +267,10 @@ export const WorkspaceSprintsView: React.FC<WorkspaceSprintsViewProps> = ({
             </button>
           </div>
         </form>
+      )}
+
+      {sortedSprints.length > 0 && (
+        <SprintBurndownChart sprints={sortedSprints} tasks={tasks} />
       )}
 
       {sortedSprints.length === 0 ? (
