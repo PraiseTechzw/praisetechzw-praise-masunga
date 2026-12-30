@@ -108,8 +108,14 @@ import {
 import { CommandPalette, type CommandItem } from './CommandPalette';
 import { AdminMobileBottomBar } from './admin/AdminMobileBottomBar';
 import { AdminAuthGate, AdminAuthLoading } from './admin/AdminAuthGate';
+import {
+  AdminActivitySettingsPanel,
+  type DashboardPreferences,
+  readDashboardPreferences,
+  saveDashboardPreferences,
+} from './admin/AdminActivitySettingsPanel';
 import { BrandMark } from './BrandMark';
-import { playChime, playClose, playOpen, playPop, playPress, playTick } from '../utils/sound';
+import { playChime, playClose, playOpen, playPop, playPress, playTick, setSoundEnabled } from '../utils/sound';
 
 type AdminTab =
   | 'overview'
@@ -227,7 +233,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
     clearAuthError,
   } = useFirebase();
 
-  const [tab, setTab] = useState<AdminTab>('overview');
+  const [dashboardPrefs, setDashboardPrefs] = useState<DashboardPreferences>(() =>
+    readDashboardPreferences()
+  );
+  const [tab, setTab] = useState<AdminTab>(() => readDashboardPreferences().defaultTab);
   const [timeRange, setTimeRange] = useState<TimeRange>('30d');
   const [searchQuery, setSearchQuery] = useState('');
   const [showSearchBar, setShowSearchBar] = useState(false);
@@ -297,10 +306,24 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
 
   const notify = useCallback(
     (msg: string, tone: 'success' | 'info' | 'warning' | 'error' = 'success') => {
+      if (!dashboardPrefs.notificationsEnabled && tone !== 'error') return;
       showToast({ title: msg, tone });
+    },
+    [showToast, dashboardPrefs.notificationsEnabled]
+  );
+
+  const handleUpdateDashboardPrefs = useCallback(
+    (next: DashboardPreferences) => {
+      setDashboardPrefs(next);
+      saveDashboardPreferences(next);
+      showToast({ title: 'Dashboard settings updated', tone: 'info' });
     },
     [showToast]
   );
+
+  useEffect(() => {
+    setSoundEnabled(dashboardPrefs.soundEnabled);
+  }, [dashboardPrefs.soundEnabled]);
 
   const loadGitHub = useCallback(async (overrideUser?: string, force = false, includeForks = false) => {
     const target = (overrideUser ?? siteSettings.githubUsername ?? 'PraiseTechzw').trim();
@@ -398,6 +421,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
       void loadAll();
     }
   }, [authReady, isAdmin, loadAll]);
+
+  useEffect(() => {
+    if (!authReady || !isAdmin || !dashboardPrefs.autoRefreshMinutes) return;
+    const id = window.setInterval(() => {
+      void loadAll();
+    }, dashboardPrefs.autoRefreshMinutes * 60 * 1000);
+    return () => window.clearInterval(id);
+  }, [authReady, isAdmin, dashboardPrefs.autoRefreshMinutes, loadAll]);
 
   // Real-time Firestore sync for incoming project briefs & user feedback
   useEffect(() => {
@@ -1155,7 +1186,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
     { id: 'cv', label: 'CV', Icon: FileText },
     { id: 'github', label: 'GitHub', Icon: Github },
     { id: 'seo', label: 'SEO', Icon: Settings2 },
-    { id: 'activity', label: 'Activity', Icon: ActivityIcon },
+    { id: 'activity', label: 'Activity & Settings', Icon: ActivityIcon },
   ];
 
   // Auth loading state
@@ -1181,7 +1212,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
 
   return (
     <div className="min-h-screen admin-shell font-sans antialiased">
-      <div className="mx-auto max-w-[1400px] px-4 sm:px-6 lg:px-8 py-5 sm:py-6 space-y-6">
+      <div
+        className={`mx-auto max-w-[1400px] px-4 sm:px-6 lg:px-8 ${
+          dashboardPrefs.compactMode ? 'py-3 sm:py-4 space-y-4' : 'py-5 sm:py-6 space-y-6'
+        }`}
+      >
         {/* Top Bar matching neumorphic capsule navigation */}
         <header className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3 shrink-0">
@@ -2416,45 +2451,60 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
           />
         )}
 
-        {/* ═══════════════════════ ACTIVITY ═══════════════════════ */}
+        {/* ═══════════════════════ ACTIVITY & GLOBAL SETTINGS ═══════════════════════ */}
         {tab === 'activity' && (
-          <div className="space-y-5">
-            <div>
-              <h2 className="font-display text-2xl font-bold text-white tracking-tight">
-                Admin activity log
-              </h2>
-              <p className="mt-1 text-sm text-white/55">
-                Immutable audit history of project edits, brief updates, GitHub imports, and settings changes.
-              </p>
-            </div>
-            <div className="neu-admin-raised rounded-[26px] divide-y divide-white/[0.05]">
-              {logs.length === 0 ? (
-                <p className="p-8 text-center text-xs text-white/45">
-                  No activity recorded yet.
-                </p>
-              ) : (
-                logs.map((log) => (
-                  <div
-                    key={log.id}
-                    className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 text-xs"
-                  >
-                    <div className="min-w-0">
-                      <p className="font-semibold text-white">
-                        {log.action}{' '}
-                        <span className="font-normal text-white/60">· {log.target}</span>
-                      </p>
-                      <p className="text-[11px] text-white/40 mt-0.5 capitalize">
-                        {log.kind} · {log.actorEmail}
-                      </p>
-                    </div>
-                    <span className="font-mono text-[11px] text-white/45 tabular-nums shrink-0">
-                      {formatRelative(log.createdAtMs)}
-                    </span>
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
+          <AdminActivitySettingsPanel
+            logs={logs}
+            siteSettings={siteSettings}
+            savingSettings={savingSettings}
+            dashboardPrefs={dashboardPrefs}
+            onUpdateDashboardPrefs={handleUpdateDashboardPrefs}
+            onSaveSiteSettings={handleSaveSettings}
+            onRefreshAll={() => {
+              void loadAll();
+              notify('Syncing all dashboard feeds', 'info');
+            }}
+            onNavigateTab={(next) => {
+              playTick();
+              setTab(next);
+            }}
+            onExportSnapshot={() => {
+              const payload = {
+                exportedAt: new Date().toISOString(),
+                siteSettings,
+                dashboardPrefs,
+                counts: {
+                  briefs: briefs.length,
+                  feedback: feedbackItems.length,
+                  managedProjects: managedProjects.length,
+                  workspaceProjects: workspaceProjects.length,
+                  workspaceTasks: workspaceTasks.length,
+                  sprints: workspaceSprints.length,
+                  changelogEntries: changelogEntries.length,
+                  activityLogs: logs.length,
+                },
+                briefs,
+                managedProjects,
+                workspaceProjects,
+                workspaceTasks,
+                workspaceSprints,
+                changelogEntries,
+                logs,
+              };
+              const blob = new Blob([JSON.stringify(payload, null, 2)], {
+                type: 'application/json;charset=utf-8',
+              });
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement('a');
+              a.href = url;
+              a.download = `praisetechzw-dashboard-backup-${new Date().toISOString().slice(0, 10)}.json`;
+              a.click();
+              URL.revokeObjectURL(url);
+              notify('Exported full dashboard JSON backup', 'success');
+            }}
+            onNotify={notify}
+            formatRelative={formatRelative}
+          />
         )}
           </motion.div>
         </AnimatePresence>
@@ -2827,15 +2877,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
       </AnimatePresence>
 
       {/* Streamlined Mobile Bottom Navigation Bar */}
-      <AdminMobileBottomBar
-        activeTab={tab}
-        unreadBriefs={briefs.filter((b) => b.status === 'new').length}
-        onSelectTab={(next) => {
-          playTick();
-          setTab(next);
-        }}
-        onOpenPalette={() => setCmdPaletteOpen(true)}
-      />
+      {dashboardPrefs.showMobileBottomBar && (
+        <AdminMobileBottomBar
+          activeTab={tab}
+          unreadBriefs={briefs.filter((b) => b.status === 'new').length}
+          onSelectTab={(next) => {
+            playTick();
+            setTab(next);
+          }}
+          onOpenPalette={() => setCmdPaletteOpen(true)}
+        />
+      )}
 
       {/* Global Admin & Project OS Command Palette (Cmd/Ctrl+K) */}
       <CommandPalette
@@ -2904,6 +2956,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
               group: 'Navigate',
               icon: <Settings2 className="h-4 w-4" />,
               onSelect: () => setTab('seo'),
+            },
+            {
+              id: 'nav-activity-settings',
+              label: 'Activity & Global Settings',
+              group: 'Navigate',
+              hint: 'Audit log, dashboard & website settings',
+              icon: <ActivityIcon className="h-4 w-4" />,
+              onSelect: () => setTab('activity'),
             },
             {
               id: 'act-refresh-gh',
