@@ -43,7 +43,7 @@ export const Footer: React.FC<FooterProps> = ({ onOpenCV }) => {
   return (
     <footer
       id="contact"
-      className="relative overflow-hidden bg-[var(--band-bg)] pt-6 pb-12 sm:pt-8 sm:pb-14 text-[var(--band-ink-muted)] scroll-mt-20"
+      className="relative overflow-hidden bg-[var(--band-bg)] pt-6 pb-28 md:pb-14 sm:pt-8 text-[var(--band-ink-muted)] scroll-mt-20"
     >
       {/* Subtle hairline gradient separator matching the showcase band */}
       <div

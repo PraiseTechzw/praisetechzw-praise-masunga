@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { MagneticWrap } from './MagneticWrap';
 import { LiquidButton } from './LiquidButton';
+import { Tooltip } from './Tooltip';
 import { playPop, playPress, playTick } from '../utils/sound';
 
 import heroFullbleedImg from '../assets/images/opt/hero_fullbleed.webp';
@@ -74,41 +75,89 @@ export const Hero: React.FC<HeroProps> = ({
             </span>
           </div>
 
-          {/* Recessed Tactile Control Dock (Sound & Theme) */}
-          <div className="neu-inset-sm inline-flex items-center gap-1.5 rounded-full p-1">
-            <button
-              type="button"
-              onClick={() => {
-                playTick();
-                onToggleSound();
-              }}
-              aria-label={soundOn ? 'Mute tactile UI sounds' : 'Enable tactile UI sounds'}
-              aria-pressed={soundOn}
-              className="neu-raised-sm neu-raised-hover inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-semibold text-[var(--ink-secondary)] whitespace-nowrap shrink-0"
+          {/* Recessed Tactile Control Dock (Instant Sound & Theme Switches) */}
+          <div className="neu-inset-sm inline-flex items-center gap-2 rounded-full px-2 py-1.5">
+            <Tooltip
+              content={soundOn ? 'Turn off tactile click sounds' : 'Turn on tactile click sounds'}
+              position="bottom"
             >
-              {soundOn ? (
-                <Volume2 className="h-3.5 w-3.5 text-[var(--accent-orange)]" aria-hidden="true" />
-              ) : (
-                <VolumeX className="h-3.5 w-3.5 text-[var(--ink-muted)]" aria-hidden="true" />
-              )}
-              <span>{soundOn ? 'Sound On' : 'Muted'}</span>
-            </button>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={soundOn}
+                aria-label="Tactile UI sounds"
+                onClick={() => {
+                  playTick();
+                  onToggleSound();
+                }}
+                className="inline-flex h-8 items-center gap-2 rounded-full px-2 text-xs font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] transition-colors whitespace-nowrap shrink-0"
+              >
+                {soundOn ? (
+                  <Volume2 className="h-3.5 w-3.5 text-[var(--accent-orange)]" aria-hidden="true" />
+                ) : (
+                  <VolumeX className="h-3.5 w-3.5 text-[var(--ink-muted)]" aria-hidden="true" />
+                )}
+                <span className="hidden xs:inline sm:inline">Sound</span>
+                <span
+                  aria-hidden="true"
+                  className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors duration-300 ${
+                    soundOn
+                      ? 'bg-gradient-to-r from-[#F97316] to-[#EA580C] shadow-[inset_0_1px_2px_rgba(124,45,18,0.4)]'
+                      : 'bg-[#CFCBE0] dark:bg-white/15 shadow-[inset_0_1px_3px_rgba(0,0,0,0.22)]'
+                  }`}
+                >
+                  <motion.span
+                    layout
+                    transition={{ type: 'spring', stiffness: 520, damping: 32 }}
+                    className={`h-4 w-4 rounded-full bg-white shadow-[0_1px_4px_rgba(17,13,43,0.3)] ${
+                      soundOn ? 'ml-[18px]' : 'ml-[2px]'
+                    }`}
+                  />
+                </span>
+              </button>
+            </Tooltip>
 
-            <button
-              type="button"
-              onClick={() => {
-                playPop();
-                onToggleTheme();
-              }}
-              aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-              className="neu-raised-sm neu-raised-hover inline-flex h-8 w-8 items-center justify-center rounded-full text-[var(--ink-primary)] shrink-0"
+            <span className="h-4 w-px bg-[var(--hairline)]" aria-hidden="true" />
+
+            <Tooltip
+              content={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+              position="bottom"
             >
-              {theme === 'dark' ? (
-                <Sun className="h-3.5 w-3.5 text-amber-400" aria-hidden="true" />
-              ) : (
-                <Moon className="h-3.5 w-3.5 text-[var(--accent-violet)]" aria-hidden="true" />
-              )}
-            </button>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={theme === 'dark'}
+                aria-label="Dark mode"
+                onClick={() => {
+                  playPop();
+                  onToggleTheme();
+                }}
+                className="inline-flex h-8 items-center gap-2 rounded-full px-2 text-xs font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] transition-colors whitespace-nowrap shrink-0"
+              >
+                {theme === 'dark' ? (
+                  <Moon className="h-3.5 w-3.5 text-[#C4B5FD]" aria-hidden="true" />
+                ) : (
+                  <Sun className="h-3.5 w-3.5 text-[#D97706]" aria-hidden="true" />
+                )}
+                <span className="sr-only">Dark mode</span>
+                <span
+                  aria-hidden="true"
+                  className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors duration-300 ${
+                    theme === 'dark'
+                      ? 'bg-gradient-to-r from-[#7C3AED] to-[#4C1D95] shadow-[inset_0_1px_2px_rgba(20,10,48,0.45)]'
+                      : 'bg-[#CFCBE0] shadow-[inset_0_1px_3px_rgba(0,0,0,0.2)]'
+                  }`}
+                >
+                  <motion.span
+                    layout
+                    transition={{ type: 'spring', stiffness: 520, damping: 32 }}
+                    className={`h-4 w-4 rounded-full bg-white shadow-[0_1px_4px_rgba(17,13,43,0.3)] ${
+                      theme === 'dark' ? 'ml-[18px]' : 'ml-[2px]'
+                    }`}
+                  />
+                </span>
+              </button>
+            </Tooltip>
           </div>
         </motion.div>
 

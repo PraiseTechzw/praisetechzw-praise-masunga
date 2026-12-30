@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Layers, Plus, Minus, X } from 'lucide-react';
 import { TECHNOLOGIES, PROJECTS, TechItem } from '../data/portfolio';
 import { TechLogo } from './TechLogo';
+import { Tooltip } from './Tooltip';
 import { playPop, playTick } from '../utils/sound';
 
 interface TechDockProps {
@@ -45,34 +46,40 @@ export const TechDock: React.FC<TechDockProps> = ({ activeTech, onSelectTech }) 
           {visibleTech.map((tech) => {
             const isActive = activeTech === tech.name;
             return (
-              <motion.button
+              <Tooltip
                 key={tech.name}
-                type="button"
-                whileHover={{ y: -2 }}
-                whileTap={{ scale: 0.94 }}
-                transition={{ type: 'spring', stiffness: 450, damping: 24 }}
-                onClick={() => {
-                  playPop();
-                  onSelectTech(isActive ? null : tech.name);
-                }}
-                className={`group flex flex-col items-center justify-center rounded-2xl px-3 py-2 min-w-[66px] transition-all ${
-                  isActive
-                    ? 'bg-gradient-to-br from-[#7C3AED]/90 to-[#4C1D95]/95 text-white shadow-[0_8px_20px_rgba(109,40,217,0.5),inset_0_1px_0_rgba(255,255,255,0.28)]'
-                    : 'text-white/82 hover:bg-white/[0.04] hover:text-white'
-                }`}
-                aria-pressed={isActive}
+                content={isActive ? `Clear ${tech.name} filter` : `Filter projects using ${tech.name}`}
+                position="top"
               >
-                <span
-                  className={`flex h-9 w-9 items-center justify-center rounded-xl transition-transform duration-200 group-hover:scale-105 ${
-                    isActive ? 'bg-white/10' : 'neu-band-inset-sm'
+                <motion.button
+                  type="button"
+                  whileHover={{ y: -2 }}
+                  whileTap={{ scale: 0.94 }}
+                  transition={{ type: 'spring', stiffness: 450, damping: 24 }}
+                  onClick={() => {
+                    playPop();
+                    onSelectTech(isActive ? null : tech.name);
+                  }}
+                  className={`group flex flex-col items-center justify-center rounded-2xl px-3 py-2 min-w-[66px] transition-all ${
+                    isActive
+                      ? 'bg-gradient-to-br from-[#7C3AED]/90 to-[#4C1D95]/95 text-white shadow-[0_8px_20px_rgba(109,40,217,0.5),inset_0_1px_0_rgba(255,255,255,0.28)]'
+                      : 'text-white/82 hover:bg-white/[0.04] hover:text-white'
                   }`}
+                  aria-pressed={isActive}
+                  aria-label={isActive ? `Clear ${tech.name} filter` : `Filter projects by ${tech.name}`}
                 >
-                  <TechLogo name={tech.name} size={22} />
-                </span>
-                <span className="mt-1.5 text-[11px] font-medium whitespace-nowrap">
-                  {tech.name}
-                </span>
-              </motion.button>
+                  <span
+                    className={`flex h-9 w-9 items-center justify-center rounded-xl transition-transform duration-200 group-hover:scale-105 ${
+                      isActive ? 'bg-white/10' : 'neu-band-inset-sm'
+                    }`}
+                  >
+                    <TechLogo name={tech.name} size={22} />
+                  </span>
+                  <span className="mt-1.5 text-[11px] font-medium whitespace-nowrap">
+                    {tech.name}
+                  </span>
+                </motion.button>
+              </Tooltip>
             );
           })}
 

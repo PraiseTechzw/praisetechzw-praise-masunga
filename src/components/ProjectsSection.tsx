@@ -21,6 +21,9 @@ import {
   ExternalLink,
   Lock,
   Sparkles,
+  Search,
+  X,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { PROJECTS, ProjectCategory, ProjectItem } from '../data/portfolio';
 import { TechDock } from './TechDock';
@@ -141,6 +144,7 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({ onSelectProjec
   const [category, setCategory] = useState<ProjectCategory>('All');
   const [compactView, setCompactView] = useState(false);
   const [activeTech, setActiveTech] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
 
   // Warm browser cache for every cover image so card previews & detail drawers feel instant
   useEffect(() => {
@@ -153,6 +157,18 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({ onSelectProjec
     });
   }, []);
 
+  const trimmedQuery = searchQuery.trim().toLowerCase();
+  const hasActiveFilters =
+    category !== 'All' || activeTech !== null || trimmedQuery.length > 0;
+
+  const resetAllFilters = () => {
+    playTick();
+    setCategory('All');
+    setActiveTech(null);
+    setSearchQuery('');
+    setCompactView(false);
+  };
+
   const matchesFilters = (p: ProjectItem) => {
     if (category !== 'All' && p.category !== category) return false;
     if (
@@ -161,20 +177,36 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({ onSelectProjec
     ) {
       return false;
     }
+    if (trimmedQuery) {
+      const haystack = [
+        p.name,
+        p.subtitle,
+        p.categoryLabel,
+        p.summary,
+        p.role ?? '',
+        p.domain ?? '',
+        p.status,
+        ...p.stack,
+        ...(p.deliverables ?? []),
+      ]
+        .join(' ')
+        .toLowerCase();
+      if (!haystack.includes(trimmedQuery)) return false;
+    }
     return true;
   };
 
   const featuredProducts = useMemo(() => {
     const list = PROJECTS.filter((p) => p.group === 'product').filter(matchesFilters);
-    if (compactView && category === 'All' && !activeTech) {
+    if (compactView && !hasActiveFilters) {
       return list.slice(0, 4);
     }
     return list;
-  }, [category, activeTech, compactView]);
+  }, [category, activeTech, trimmedQuery, compactView, hasActiveFilters]);
 
   const webPlatforms = useMemo(
     () => PROJECTS.filter((p) => p.group === 'platform').filter(matchesFilters),
-    [category, activeTech]
+    [category, activeTech, trimmedQuery]
   );
 
   const totalMatches = featuredProducts.length + webPlatforms.length;
@@ -253,12 +285,12 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({ onSelectProjec
             </MagneticWrap>
           </div>
 
-          {/* Clean Segmented Filter Bar */}
-          <div className="mt-7 flex flex-wrap items-center justify-between gap-4">
+          {/* Clean Segmented Tabs + Instant Search Bar */}
+          <div className="mt-7 flex flex-col gap-3.5 lg:flex-row lg:items-center lg:justify-between">
             <div
               role="tablist"
               aria-label="Filter projects by category"
-              className="neu-band-inset inline-flex flex-wrap items-center gap-1 rounded-full p-1.5"
+              className="neu-band-inset inline-flex flex-wrap items-center gap-1 rounded-full p-1.5 self-start"
             >
               {CATEGORIES.map((cat) => {
                 const active = category === cat;
@@ -290,24 +322,90 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({ onSelectProjec
               })}
             </div>
 
-            <div className="flex items-center gap-3">
-              {activeTech && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    playTick();
-                    setActiveTech(null);
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center lg:flex-1 lg:max-w-[440px] lg:justify-end">
+              {/* Instant Search Bar */}
+              <div className="relative flex-1 sm:max-w-[300px]">
+                <Search
+                  className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[var(--band-ink-muted)]"
+                  aria-hidden="true"
+                />
+                <input
+                  type="search"
+                  role="searchbox"
+                  value={searchQuery}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value);
+                    if (e.target.value.trim()) setCompactView(false);
                   }}
-                  className="text-xs font-semibold text-[#FDBA74] hover:text-white underline underline-offset-4"
-                >
-                  Clear {activeTech}
-                </button>
-              )}
-              <p className="font-mono text-xs text-[var(--band-ink-muted)] tabular-nums">
-                Showing {totalMatches} of {PROJECTS.length} projects
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape' && searchQuery) {
+                      setSearchQuery('');
+                    }
+                  }}
+                  placeholder="Search apps, stacks, or clients…"
+                  aria-label="Search projects by name, technology, or category"
+                  className="neu-band-inset-sm w-full rounded-full border border-white/[0.08] py-2 pl-10 pr-9 text-xs sm:text-[13px] text-white placeholder:text-[var(--band-ink-muted)]/75 focus:border-violet-400/55 focus:outline-none transition-colors [&::-webkit-search-cancel-button]:hidden"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playTick();
+                      setSearchQuery('');
+                    }}
+                    aria-label="Clear search query"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 inline-flex h-6 w-6 items-center justify-center rounded-full text-[var(--band-ink-muted)] hover:bg-white/10 hover:text-white transition-colors"
+                  >
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+
+              <p className="font-mono text-xs text-[var(--band-ink-muted)] tabular-nums whitespace-nowrap shrink-0">
+                {totalMatches} / {PROJECTS.length} projects
               </p>
             </div>
           </div>
+
+          {/* Active Filter Status Banner */}
+          <AnimatePresence initial={false}>
+            {hasActiveFilters && (
+              <motion.div
+                role="status"
+                aria-live="polite"
+                initial={{ opacity: 0, y: -6, height: 0 }}
+                animate={{ opacity: 1, y: 0, height: 'auto' }}
+                exit={{ opacity: 0, y: -6, height: 0 }}
+                transition={{ duration: 0.22, ease: [0.22, 0.61, 0.36, 1] }}
+                className="overflow-hidden"
+              >
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-violet-400/25 bg-[#1B143B]/80 px-4 py-2.5 text-xs backdrop-blur-xl backdrop-saturate-150">
+                  <div className="flex flex-wrap items-center gap-2 text-[var(--band-ink)]">
+                    <SlidersHorizontal
+                      className="h-3.5 w-3.5 text-[#FBBF24] shrink-0"
+                      aria-hidden="true"
+                    />
+                    <span>
+                      Showing <strong className="text-white tabular-nums">{totalMatches}</strong>{' '}
+                      of {PROJECTS.length}
+                      {category !== 'All' ? ` in ${category}` : ''}
+                      {activeTech ? ` using ${activeTech}` : ''}
+                      {trimmedQuery ? ` matching “${searchQuery.trim()}”` : ''}
+                    </span>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={resetAllFilters}
+                    className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/[0.06] px-3 py-1 text-[11px] font-semibold text-[#FDE68A] hover:border-amber-400/50 hover:bg-white/[0.1] transition-colors whitespace-nowrap shrink-0"
+                  >
+                    <X className="h-3 w-3" aria-hidden="true" />
+                    <span>Reset all</span>
+                  </button>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
 
           {/* Empty State */}
           {totalMatches === 0 ? (
@@ -316,17 +414,12 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({ onSelectProjec
                 No matching projects in this view
               </p>
               <p className="mt-2 text-sm text-[var(--band-ink-muted)]">
-                Try clearing the active technology filter or selecting another category.
+                Try clearing the search query, active technology filter, or selecting another category.
               </p>
               <LiquidButton
                 variant="gold"
                 surface="band"
-                onClick={() => {
-                  playTick();
-                  setCategory('All');
-                  setActiveTech(null);
-                  setCompactView(false);
-                }}
+                onClick={resetAllFilters}
                 className="mt-5 px-5 py-2.5 text-sm"
               >
                 Reset Filters
@@ -447,7 +540,14 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({ onSelectProjec
 
               {/* 2. Websites, Education Platforms & Institutional Systems */}
               {webPlatforms.length > 0 && (
-                <div className={featuredProducts.length > 0 ? 'mt-14 pt-12 border-t border-white/[0.08]' : 'mt-8'}>
+                <div
+                  id="client-builds"
+                  className={
+                    featuredProducts.length > 0
+                      ? 'mt-14 pt-12 border-t border-white/[0.08] scroll-mt-24'
+                      : 'mt-8 scroll-mt-24'
+                  }
+                >
                   <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
                     <div>
                       <p className="font-mono text-[11px] font-medium uppercase tracking-[0.18em] text-[#A78BFA]">

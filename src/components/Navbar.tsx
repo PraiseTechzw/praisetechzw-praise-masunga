@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence, useScroll, useSpring } from 'framer-motion';
-import { Download, Menu, X, ArrowUpRight } from 'lucide-react';
+import { Download, Menu, X, ArrowUpRight, Home, Briefcase, Layers, Mail } from 'lucide-react';
 import { BrandMark } from './BrandMark';
 import { MagneticWrap } from './MagneticWrap';
 import { LiquidButton } from './LiquidButton';
@@ -11,10 +11,10 @@ interface NavbarProps {
 }
 
 const NAV_LINKS = [
-  { id: 'top', label: 'Home', href: '#top' },
-  { id: 'projects', label: 'Projects', href: '#projects' },
-  { id: 'technologies', label: 'Technologies', href: '#technologies' },
-  { id: 'contact', label: 'Contact', href: '#contact' },
+  { id: 'top', label: 'Home', tabLabel: 'Home', href: '#top', icon: Home },
+  { id: 'projects', label: 'Projects', tabLabel: 'Work', href: '#projects', icon: Briefcase },
+  { id: 'technologies', label: 'Technologies', tabLabel: 'Stack', href: '#technologies', icon: Layers },
+  { id: 'contact', label: 'Contact', tabLabel: 'Contact', href: '#contact', icon: Mail },
 ];
 
 export const Navbar: React.FC<NavbarProps> = ({ onOpenCV }) => {
@@ -73,6 +73,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenCV }) => {
   };
 
   return (
+    <>
     <header
       className={`sticky top-0 z-40 w-full transition-all duration-300 ${
         scrolled
@@ -256,5 +257,45 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenCV }) => {
         )}
       </AnimatePresence>
     </header>
+
+      {/* Thumb-friendly Floating Frosted Mobile Bottom Tab Bar (4 tabs) */}
+      <nav
+        aria-label="Mobile bottom tab bar"
+        className="fixed inset-x-3 bottom-3 z-40 md:hidden flex items-center justify-around rounded-full border border-white/55 dark:border-white/14 bg-[#F5F4FB]/82 dark:bg-[#140E2A]/84 p-1.5 shadow-[0_14px_38px_rgba(12,8,30,0.22),inset_0_1px_0_rgba(255,255,255,0.6)] dark:shadow-[0_16px_44px_rgba(2,1,12,0.72),inset_0_1px_0_rgba(255,255,255,0.12)] backdrop-blur-2xl backdrop-saturate-150"
+      >
+        {NAV_LINKS.map((link) => {
+          const Icon = link.icon;
+          const isActive = activeId === link.id;
+          return (
+            <a
+              key={link.id}
+              href={link.href}
+              aria-current={isActive ? 'page' : undefined}
+              onClick={() => handleLinkClick(link.id)}
+              className={`relative flex flex-1 flex-col items-center justify-center gap-0.5 rounded-full py-1.5 text-[10.5px] font-semibold transition-colors ${
+                isActive
+                  ? 'text-[#5B21B6] dark:text-white'
+                  : 'text-[#555075] dark:text-[#A9A2CA]'
+              }`}
+            >
+              {isActive && (
+                <motion.span
+                  layoutId="mobile-tab-active-pill"
+                  transition={{ type: 'spring', stiffness: 460, damping: 34 }}
+                  className="absolute inset-0 rounded-full bg-gradient-to-br from-[#7C3AED]/14 to-[#F97316]/12 dark:from-[#7C3AED]/35 dark:to-[#4C1D95]/45 border border-[#7C3AED]/20 dark:border-violet-400/25"
+                />
+              )}
+              <Icon
+                className={`relative z-10 h-4 w-4 ${
+                  isActive ? 'text-[#EA580C] dark:text-[#FBBF24]' : ''
+                }`}
+                aria-hidden="true"
+              />
+              <span className="relative z-10 leading-none">{link.tabLabel}</span>
+            </a>
+          );
+        })}
+      </nav>
+    </>
   );
 };

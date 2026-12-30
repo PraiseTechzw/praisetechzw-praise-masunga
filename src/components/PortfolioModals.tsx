@@ -18,6 +18,8 @@ import {
   Target,
   Layers,
   TrendingUp,
+  ChevronRight,
+  ChevronDown,
 } from 'lucide-react';
 import {
   ProjectItem,
@@ -30,6 +32,7 @@ import { BrandMark } from './BrandMark';
 import { LiquidButton } from './LiquidButton';
 import { TechLogo } from './TechLogo';
 import { SocialIcon } from './SocialIcons';
+import { Tooltip } from './Tooltip';
 import { playPop, playTick } from '../utils/sound';
 
 const KNOWN_TECH_LOGOS = new Set([
@@ -64,8 +67,81 @@ interface DrawerShellProps {
   children: React.ReactNode;
 }
 
+interface AccordionSectionProps {
+  id: string;
+  title: string;
+  badge?: string;
+  defaultOpen?: boolean;
+  children: React.ReactNode;
+}
+
+const AccordionSection: React.FC<AccordionSectionProps> = ({
+  id,
+  title,
+  badge,
+  defaultOpen = false,
+  children,
+}) => {
+  const [open, setOpen] = useState(defaultOpen);
+  const panelId = `${id}-panel`;
+  const triggerId = `${id}-trigger`;
+
+  return (
+    <div className="rounded-[22px] neu-inset-sm overflow-hidden">
+      <button
+        id={triggerId}
+        type="button"
+        aria-expanded={open}
+        aria-controls={panelId}
+        onClick={() => {
+          playTick();
+          setOpen((prev) => !prev);
+        }}
+        className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left transition-colors hover:bg-black/[0.02] dark:hover:bg-white/[0.03]"
+      >
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-[var(--ink-primary)] truncate">
+            {title}
+          </span>
+          {badge && (
+            <span className="font-mono text-[10px] font-semibold text-[var(--accent-orange)] tabular-nums shrink-0">
+              {badge}
+            </span>
+          )}
+        </div>
+        <ChevronDown
+          className={`h-4 w-4 shrink-0 text-[var(--ink-muted)] transition-transform duration-250 ${
+            open ? 'rotate-180 text-[var(--accent-violet)]' : ''
+          }`}
+          aria-hidden="true"
+        />
+      </button>
+
+      <AnimatePresence initial={false}>
+        {open && (
+          <motion.div
+            id={panelId}
+            role="region"
+            aria-labelledby={triggerId}
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.24, ease: [0.22, 0.61, 0.36, 1] }}
+            className="overflow-hidden"
+          >
+            <div className="border-t border-[var(--hairline)] px-5 pb-5 pt-4">
+              {children}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+};
+
 /**
- * Full-height right-side floating Sidebar Drawer Pane replacing centered popup modals.
+ * Responsive Sheet: bottom sheet with drag-to-dismiss Grabber on mobile (<640px),
+ * floating right-side glass drawer on desktop (>=640px).
  */
 const DrawerShell: React.FC<DrawerShellProps> = ({
   onClose,
@@ -75,6 +151,18 @@ const DrawerShell: React.FC<DrawerShellProps> = ({
   footer,
   children,
 }) => {
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 640 : false
+  );
+
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 639px)');
+    const onChange = (e: MediaQueryListEvent) => setIsMobile(e.matches);
+    setIsMobile(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
@@ -97,15 +185,23 @@ const DrawerShell: React.FC<DrawerShellProps> = ({
       exit={{ opacity: 0 }}
       transition={{ duration: 0.22 }}
       onClick={onClose}
-      className="fixed inset-0 z-50 flex justify-end bg-[#060312]/58 backdrop-blur-xl backdrop-saturate-150"
+      className="fixed inset-0 z-50 flex items-end sm:items-stretch sm:justify-end bg-[#060312]/58 backdrop-blur-xl backdrop-saturate-150"
     >
       <motion.aside
-        initial={{ x: '100%' }}
-        animate={{ x: 0 }}
-        exit={{ x: '100%' }}
+        initial={isMobile ? { y: '100%' } : { x: '100%' }}
+        animate={isMobile ? { y: 0 } : { x: 0 }}
+        exit={isMobile ? { y: '100%' } : { x: '100%' }}
         transition={{ type: 'spring', stiffness: 360, damping: 36, mass: 0.9 }}
+        drag={isMobile ? 'y' : false}
+        dragConstraints={{ top: 0, bottom: 320 }}
+        dragElastic={{ top: 0.05, bottom: 0.35 }}
+        onDragEnd={(_, info) => {
+          if (isMobile && (info.offset.y > 110 || info.velocity.y > 550)) {
+            onClose();
+          }
+        }}
         onClick={(e) => e.stopPropagation()}
-        className="relative flex h-full w-full max-w-[560px] sm:max-w-[600px] flex-col overflow-hidden bg-[var(--surface-raised)] text-[var(--ink-primary)] shadow-[-24px_0_70px_rgba(4,2,16,0.52)] sm:my-3 sm:mr-3 sm:h-[calc(100%-24px)] sm:rounded-[30px] border border-white/50 dark:border-white/[0.11]"
+        className="relative flex max-h-[90dvh] sm:max-h-none w-full sm:w-full max-w-[560px] sm:max-w-[600px] flex-col overflow-hidden rounded-t-[30px] sm:rounded-[30px] bg-[var(--surface-raised)] text-[var(--ink-primary)] shadow-[0_-20px_60px_rgba(4,2,16,0.5)] sm:shadow-[-24px_0_70px_rgba(4,2,16,0.52)] sm:my-3 sm:mr-3 sm:h-[calc(100%-24px)] border border-white/50 dark:border-white/[0.11]"
       >
         {/* Subtle luminous top-edge rim */}
         <div
@@ -113,8 +209,16 @@ const DrawerShell: React.FC<DrawerShellProps> = ({
           aria-hidden="true"
         />
 
+        {/* Mobile Bottom Sheet Grabber Bar */}
+        <div
+          className="sm:hidden flex justify-center pt-2.5 pb-1 bg-[var(--surface-raised)]/85 shrink-0 cursor-grab active:cursor-grabbing"
+          aria-hidden="true"
+        >
+          <span className="h-1.5 w-11 rounded-full bg-[#110D2B]/20 dark:bg-white/25" />
+        </div>
+
         {/* Sticky Top Sidebar Header */}
-        <header className="sticky top-0 z-20 flex items-center justify-between gap-4 border-b border-[var(--hairline)] bg-[var(--surface-raised)]/82 px-6 py-4 backdrop-blur-2xl backdrop-saturate-150 shrink-0">
+        <header className="sticky top-0 z-20 flex items-center justify-between gap-4 border-b border-[var(--hairline)] bg-[var(--surface-raised)]/82 px-6 py-3.5 sm:py-4 backdrop-blur-2xl backdrop-saturate-150 shrink-0">
           <div className="min-w-0">
             <p className="font-mono text-[10.5px] font-medium uppercase tracking-[0.16em] text-[var(--accent-orange)] truncate">
               {subtitle ?? 'Details'}
@@ -128,17 +232,19 @@ const DrawerShell: React.FC<DrawerShellProps> = ({
             <span className="hidden sm:inline-flex rounded-md neu-inset-sm px-2 py-1 font-mono text-[10px] font-medium text-[var(--ink-muted)]">
               ESC
             </span>
-            <button
-              type="button"
-              onClick={() => {
-                playTick();
-                onClose();
-              }}
-              aria-label="Close drawer"
-              className="neu-raised-sm neu-raised-hover inline-flex h-10 w-10 items-center justify-center rounded-full text-[var(--ink-primary)] hover:text-[var(--accent-orange)]"
-            >
-              <X className="h-4.5 w-4.5" aria-hidden="true" />
-            </button>
+            <Tooltip content="Close details panel (Esc)" position="bottom">
+              <button
+                type="button"
+                onClick={() => {
+                  playTick();
+                  onClose();
+                }}
+                aria-label="Close drawer"
+                className="neu-raised-sm neu-raised-hover inline-flex h-10 w-10 items-center justify-center rounded-full text-[var(--ink-primary)] hover:text-[var(--accent-orange)]"
+              >
+                <X className="h-4.5 w-4.5" aria-hidden="true" />
+              </button>
+            </Tooltip>
           </div>
         </header>
 
@@ -285,7 +391,51 @@ export const PortfolioModals: React.FC<PortfolioModalsProps> = ({
           )}
 
           {/* Structured Drawer Body */}
-          <div className="p-6 sm:p-7 space-y-6">
+          <div className="p-6 sm:p-7 space-y-5">
+            {/* Accessible 3-Level Breadcrumbs */}
+            <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-[11.5px] font-medium text-[var(--ink-muted)] overflow-x-auto">
+              <button
+                type="button"
+                onClick={() => {
+                  playTick();
+                  onCloseProject();
+                  window.setTimeout(() => {
+                    document
+                      .getElementById('projects')
+                      ?.scrollIntoView({ behavior: 'smooth' });
+                  }, 140);
+                }}
+                className="hover:text-[var(--accent-violet)] transition-colors whitespace-nowrap"
+              >
+                Projects
+              </button>
+              <ChevronRight className="h-3.5 w-3.5 shrink-0 opacity-60" aria-hidden="true" />
+              <button
+                type="button"
+                onClick={() => {
+                  playTick();
+                  onCloseProject();
+                  window.setTimeout(() => {
+                    document
+                      .getElementById(
+                        selectedProject.group === 'platform' ? 'client-builds' : 'projects'
+                      )
+                      ?.scrollIntoView({ behavior: 'smooth' });
+                  }, 140);
+                }}
+                className="hover:text-[var(--accent-violet)] transition-colors whitespace-nowrap"
+              >
+                {selectedProject.group === 'platform' ? 'Client Builds' : 'Featured Products'}
+              </button>
+              <ChevronRight className="h-3.5 w-3.5 shrink-0 opacity-60" aria-hidden="true" />
+              <span
+                aria-current="page"
+                className="text-[var(--ink-primary)] font-semibold truncate"
+              >
+                {selectedProject.name}
+              </span>
+            </nav>
+
             {/* Title Meta Strip */}
             <div className="space-y-2.5">
               <div className="flex flex-wrap items-center gap-2">
@@ -356,12 +506,14 @@ export const PortfolioModals: React.FC<PortfolioModalsProps> = ({
               </div>
             )}
 
-            {/* Sculpted Key Features Card */}
-            <div className="rounded-[22px] neu-inset-sm p-5">
-              <h4 className="font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-[var(--ink-muted)]">
-                Key Features &amp; Scope
-              </h4>
-              <ul className="mt-4 space-y-3">
+            {/* Accordion: Key Features & Scope (expanded by default) */}
+            <AccordionSection
+              id={`features-${selectedProject.id}`}
+              title="Key Features & Scope"
+              badge={`${selectedProject.highlights.length} items`}
+              defaultOpen
+            >
+              <ul className="space-y-3">
                 {selectedProject.highlights.map((line) => (
                   <li
                     key={line}
@@ -375,58 +527,65 @@ export const PortfolioModals: React.FC<PortfolioModalsProps> = ({
                   </li>
                 ))}
               </ul>
-            </div>
+            </AccordionSection>
 
-            {/* Deliverables Row */}
-            {selectedProject.deliverables && selectedProject.deliverables.length > 0 && (
-              <div>
-                <h4 className="font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-[var(--ink-muted)]">
-                  Deliverables
-                </h4>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {selectedProject.deliverables.map((item) => (
-                    <span
-                      key={item}
-                      className="rounded-full neu-inset-sm px-3.5 py-1.5 text-xs font-semibold text-[var(--ink-primary)]"
-                    >
-                      {item}
-                    </span>
-                  ))}
+            {/* Accordion: Stack, Deliverables & Notes */}
+            <AccordionSection
+              id={`tech-${selectedProject.id}`}
+              title="Stack & Deliverables"
+              badge={`${selectedProject.stack.length} techs`}
+              defaultOpen={!selectedProject.clientGoal}
+            >
+              <div className="space-y-4">
+                {selectedProject.deliverables && selectedProject.deliverables.length > 0 && (
+                  <div>
+                    <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.15em] text-[var(--ink-muted)]">
+                      Deliverables
+                    </p>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {selectedProject.deliverables.map((item) => (
+                        <span
+                          key={item}
+                          className="neu-raised-sm rounded-full px-3 py-1 text-xs font-semibold text-[var(--ink-primary)]"
+                        >
+                          {item}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <div>
+                  <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.15em] text-[var(--ink-muted)]">
+                    Technologies
+                  </p>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {selectedProject.stack.map((item) => {
+                      const logoName = resolveLogoName(item);
+                      return (
+                        <span
+                          key={item}
+                          className="neu-raised-sm inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-semibold text-[var(--ink-primary)]"
+                        >
+                          {logoName && <TechLogo name={logoName} size={15} />}
+                          <span>{item}</span>
+                        </span>
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
-            )}
 
-            {/* Real Brand Logo Stack Grid */}
-            <div>
-              <h4 className="font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-[var(--ink-muted)]">
-                Stack &amp; Technologies
-              </h4>
-              <div className="mt-3 flex flex-wrap gap-2">
-                {selectedProject.stack.map((item) => {
-                  const logoName = resolveLogoName(item);
-                  return (
-                    <span
-                      key={item}
-                      className="neu-raised-sm inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-semibold text-[var(--ink-primary)]"
-                    >
-                      {logoName && <TechLogo name={logoName} size={15} />}
-                      <span>{item}</span>
-                    </span>
-                  );
-                })}
+                {selectedProject.note && (
+                  <div className="flex items-start gap-3 rounded-2xl border border-[var(--hairline)] bg-[var(--surface-raised)]/70 p-3.5 text-xs sm:text-[13px] text-[var(--ink-secondary)] leading-relaxed">
+                    <Info
+                      className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent-violet)]"
+                      aria-hidden="true"
+                    />
+                    <span>{selectedProject.note}</span>
+                  </div>
+                )}
               </div>
-            </div>
-
-            {/* Honest Attribution / Readiness Note */}
-            {selectedProject.note && (
-              <div className="flex items-start gap-3 rounded-2xl border border-[var(--hairline)] bg-[var(--surface-inset)]/70 p-4 text-xs sm:text-[13px] text-[var(--ink-secondary)] leading-relaxed">
-                <Info
-                  className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent-violet)]"
-                  aria-hidden="true"
-                />
-                <span>{selectedProject.note}</span>
-              </div>
-            )}
+            </AccordionSection>
 
             {/* Prospective Client Conversion Prompt */}
             <div className="flex flex-col gap-3 rounded-[22px] border border-[var(--hairline)] bg-gradient-to-br from-[#5B21B6]/[0.07] via-transparent to-[#EA580C]/[0.08] p-5 sm:flex-row sm:items-center sm:justify-between">
