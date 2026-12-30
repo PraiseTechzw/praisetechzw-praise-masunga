@@ -271,6 +271,54 @@
         "updatedAt"
       ]
     },
+    "CvConfig": {
+      "title": "CvConfig",
+      "description": "Publicly readable CV configuration stored at siteSettings/cv, including optional PDF CV metadata (never base64 blobs).",
+      "type": "object",
+      "properties": {
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "brandName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "headline": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "location": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "website": { "type": "string", "maxLength": 160 },
+        "availability": { "type": "string", "maxLength": 140 },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 1200 },
+        "languages": { "type": "array", "description": "Spoken languages (max 10)." },
+        "certifications": { "type": "array", "description": "Certifications & awards (max 15)." },
+        "showFeaturedProducts": { "type": "boolean" },
+        "showWebPlatforms": { "type": "boolean" },
+        "experience": { "type": "array", "description": "Work experience entries (max 12)." },
+        "education": { "type": "array", "description": "Education entries (max 10)." },
+        "skillGroups": { "type": "array", "description": "Grouped technical skills (max 8)." },
+        "pdfUrl": { "type": "string", "maxLength": 1000, "description": "Optional hosted PDF URL or relative /cv.pdf path." },
+        "pdfFileName": { "type": "string", "maxLength": 160 },
+        "pdfSizeBytes": { "type": "number", "description": "PDF file size in bytes (max 10 MB)." },
+        "pdfUpdatedAtMs": { "type": "number" },
+        "preferUploadedPdf": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "fullName",
+        "brandName",
+        "headline",
+        "location",
+        "email",
+        "phone",
+        "website",
+        "availability",
+        "summary",
+        "languages",
+        "certifications",
+        "showFeaturedProducts",
+        "showWebPlatforms",
+        "experience",
+        "education",
+        "skillGroups",
+        "updatedAt"
+      ]
+    },
     "ActivityLog": {
       "title": "ActivityLog",
       "description": "Immutable admin dashboard event record.",
@@ -376,7 +424,7 @@
     },
     "/siteSettings/{settingId}": {
       "schema": { "$ref": "#/entities/SiteSettings" },
-      "description": "Global portfolio configuration (public get on portfolio doc, admin-only write)."
+      "description": "Global portfolio configuration (portfolio doc uses SiteSettings; cv doc uses CvConfig; public get, admin-only write)."
     },
     "/activityLogs/{logId}": {
       "schema": { "$ref": "#/entities/ActivityLog" },

@@ -14,8 +14,14 @@ import {
   where,
   Timestamp,
 } from 'firebase/firestore';
-import { db, auth, handleFirestoreError, OperationType } from './firebase';
-import { CvConfig, DEFAULT_CV_CONFIG } from '../data/cv';
+import {
+  ref,
+  uploadBytes,
+  getDownloadURL,
+  deleteObject,
+} from 'firebase/storage';
+import { db, auth, storage, handleFirestoreError, OperationType } from './firebase';
+import { CvConfig, DEFAULT_CV_CONFIG, normalizeCvPdfUrl } from '../data/cv';
 import {
   getOfflineQueue,
   readCache,
@@ -653,6 +659,20 @@ export async function fetchCvConfig(): Promise<CvConfig> {
               : [],
           }))
         : DEFAULT_CV_CONFIG.skillGroups,
+      pdfUrl: normalizeCvPdfUrl(String(data.pdfUrl ?? '')).isSafe
+        ? String(data.pdfUrl ?? '').trim()
+        : '',
+      pdfFileName: clamp(String(data.pdfFileName ?? ''), 160),
+      pdfSizeBytes:
+        typeof data.pdfSizeBytes === 'number' && Number.isFinite(data.pdfSizeBytes)
+          ? Math.max(0, Math.round(data.pdfSizeBytes))
+          : 0,
+      pdfUpdatedAtMs:
+        typeof data.pdfUpdatedAtMs === 'number' && Number.isFinite(data.pdfUpdatedAtMs)
+          ? Math.max(0, Math.round(data.pdfUpdatedAtMs))
+          : 0,
+      preferUploadedPdf:
+        typeof data.preferUploadedPdf === 'boolean' ? data.preferUploadedPdf : true,
       updatedAtMs: toMs(data.updatedAt),
     };
     writeCache('public:cv', parsed);
@@ -700,15 +720,96 @@ export async function saveCvConfig(cv: CvConfig): Promise<void> {
       label: clamp(sg.label, 60),
       items: sg.items.map((item) => clamp(item, 40)).filter(Boolean).slice(0, 16),
     })),
+    pdfUrl: (() => {
+      const trimmed = (cv.pdfUrl ?? '').trim();
+      if (!trimmed) return '';
+      return normalizeCvPdfUrl(trimmed).isSafe ? clamp(trimmed, 1000) : '';
+    })(),
+    pdfFileName: clamp(cv.pdfFileName ?? '', 160),
+    pdfSizeBytes: Math.max(0, Math.min(10485760, Math.round(cv.pdfSizeBytes ?? 0))),
+    pdfUpdatedAtMs: Math.max(0, Math.round(cv.pdfUpdatedAtMs ?? 0)),
+    preferUploadedPdf: cv.preferUploadedPdf !== false,
     updatedAt: serverTimestamp(),
   };
 
   try {
     await setDoc(doc(db, 'siteSettings', 'cv'), payload);
-    writeCache('public:cv', { ...cv, updatedAtMs: Date.now() });
+    writeCache('public:cv', {
+      ...cv,
+      pdfUrl: payload.pdfUrl,
+      pdfFileName: payload.pdfFileName,
+      pdfSizeBytes: payload.pdfSizeBytes,
+      pdfUpdatedAtMs: payload.pdfUpdatedAtMs,
+      preferUploadedPdf: payload.preferUploadedPdf,
+      updatedAtMs: Date.now(),
+    });
     await logAdminActivity('Updated live CV', payload.fullName, 'cv');
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export const CV_PDF_STORAGE_PATH = 'cv/praise-masunga-cv.pdf';
+
+export interface UploadedCvPdfResult {
+  url: string;
+  fileName: string;
+  sizeBytes: number;
+  updatedAtMs: number;
+}
+
+export async function uploadCvPdfToStorage(file: File): Promise<UploadedCvPdfResult> {
+  const storageRef = ref(storage, CV_PDF_STORAGE_PATH);
+  try {
+    await uploadBytes(storageRef, file, {
+      contentType: 'application/pdf',
+      customMetadata: {
+        originalName: clamp(file.name, 120),
+        uploadedBy: auth.currentUser?.email ?? 'admin',
+      },
+    });
+    const url = await getDownloadURL(storageRef);
+    const updatedAtMs = Date.now();
+    await logAdminActivity('Uploaded CV PDF', clamp(file.name, 100), 'cv');
+    return {
+      url,
+      fileName: clamp(file.name, 160),
+      sizeBytes: file.size,
+      updatedAtMs,
+    };
+  } catch (err) {
+    const code =
+      typeof err === 'object' && err !== null && 'code' in err
+        ? String((err as { code?: unknown }).code ?? '')
+        : '';
+    if (code === 'storage/unauthorized') {
+      throw new Error(
+        'STORAGE_UNAUTHORIZED: Firebase Storage blocked this upload. Enable Storage rules for /cv/** in Firebase Console, or paste a direct PDF link below (e.g. Google Drive or /cv.pdf).'
+      );
+    }
+    if (code === 'storage/bucket-not-found' || code === 'storage/unknown') {
+      throw new Error(
+        'STORAGE_UNAVAILABLE: Firebase Storage is not initialized for this project yet. Enable Storage in Firebase Console, or paste a direct PDF link below (e.g. Google Drive or /cv.pdf).'
+      );
+    }
+    if (code === 'storage/retry-limit-exceeded') {
+      throw new Error(
+        'STORAGE_NETWORK: Upload timed out. Check your connection or paste a hosted PDF link below.'
+      );
+    }
+    throw new Error(
+      err instanceof Error
+        ? err.message
+        : 'Unable to upload PDF right now. You can also paste a direct PDF link below.'
+    );
+  }
+}
+
+export async function removeCvPdfFromStorage(): Promise<void> {
+  try {
+    await deleteObject(ref(storage, CV_PDF_STORAGE_PATH));
+  } catch {
+    // Ignore if file was externally hosted or already deleted
   }
 }
 

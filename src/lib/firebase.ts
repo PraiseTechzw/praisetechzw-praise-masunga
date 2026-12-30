@@ -9,6 +9,7 @@ import {
   getDocFromServer,
   type Firestore,
 } from 'firebase/firestore';
+import { getStorage } from 'firebase/storage';
 interface FirebaseAppletConfig {
   projectId?: string;
   appId?: string;
@@ -60,6 +61,7 @@ function createFirestoreInstance(): Firestore {
 
 export const db = createFirestoreInstance();
 export const auth = getAuth(app);
+export const storage = getStorage(app);
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 

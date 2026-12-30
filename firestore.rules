@@ -339,6 +339,11 @@ service cloud.firestore {
           'experience',
           'education',
           'skillGroups',
+          'pdfUrl',
+          'pdfFileName',
+          'pdfSizeBytes',
+          'pdfUpdatedAtMs',
+          'preferUploadedPdf',
           'updatedAt'
         ])
         && isValidString(data.fullName, 1, 100)
@@ -357,6 +362,11 @@ service cloud.firestore {
         && data.experience is list && data.experience.size() <= 12
         && data.education is list && data.education.size() <= 10
         && data.skillGroups is list && data.skillGroups.size() <= 8
+        && (!('pdfUrl' in data) || (isValidString(data.pdfUrl, 0, 1000) && (data.pdfUrl == '' || data.pdfUrl.matches('^(/[^/]|https?://).*'))))
+        && (!('pdfFileName' in data) || isValidString(data.pdfFileName, 0, 160))
+        && (!('pdfSizeBytes' in data) || (data.pdfSizeBytes is number && data.pdfSizeBytes >= 0 && data.pdfSizeBytes <= 10485760))
+        && (!('pdfUpdatedAtMs' in data) || (data.pdfUpdatedAtMs is number && data.pdfUpdatedAtMs >= 0))
+        && (!('preferUploadedPdf' in data) || data.preferUploadedPdf is bool)
         && data.updatedAt is timestamp;
     }
 

@@ -40,7 +40,127 @@ export interface CvConfig {
   experience: CvExperienceItem[];
   education: CvEducationItem[];
   skillGroups: CvSkillGroup[];
+  pdfUrl?: string;
+  pdfFileName?: string;
+  pdfSizeBytes?: number;
+  pdfUpdatedAtMs?: number;
+  preferUploadedPdf?: boolean;
   updatedAtMs?: number;
+}
+
+export const MAX_CV_PDF_BYTES = 10 * 1024 * 1024; // 10 MB
+
+export interface NormalizedCvPdfUrl {
+  previewUrl: string;
+  downloadUrl: string;
+  isGoogleDrive: boolean;
+  isSafe: boolean;
+}
+
+export function normalizeCvPdfUrl(raw?: string): NormalizedCvPdfUrl {
+  const trimmed = (raw ?? '').trim();
+  if (!trimmed) {
+    return { previewUrl: '', downloadUrl: '', isGoogleDrive: false, isSafe: false };
+  }
+
+  // Relative path served from /public (e.g., /cv.pdf)
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) {
+    return {
+      previewUrl: trimmed,
+      downloadUrl: trimmed,
+      isGoogleDrive: false,
+      isSafe: true,
+    };
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return { previewUrl: '', downloadUrl: '', isGoogleDrive: false, isSafe: false };
+  }
+
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    return { previewUrl: '', downloadUrl: '', isGoogleDrive: false, isSafe: false };
+  }
+
+  // Auto-convert Google Drive share links into embeddable preview + direct download links
+  const host = parsed.hostname.toLowerCase();
+  if (host === 'drive.google.com') {
+    const fileMatch = parsed.pathname.match(/\/file\/d\/([^/]+)/);
+    const idParam = parsed.searchParams.get('id');
+    const fileId = fileMatch?.[1] || idParam || '';
+    if (fileId && /^[a-zA-Z0-9_-]+$/.test(fileId)) {
+      return {
+        previewUrl: `https://drive.google.com/file/d/${fileId}/preview`,
+        downloadUrl: `https://drive.google.com/uc?export=download&id=${fileId}`,
+        isGoogleDrive: true,
+        isSafe: true,
+      };
+    }
+  }
+
+  // Auto-convert Dropbox share links to raw/downloadable links
+  if (host === 'www.dropbox.com' || host === 'dropbox.com') {
+    const dlUrl = new URL(parsed.toString());
+    dlUrl.searchParams.set('dl', '1');
+    const rawUrl = new URL(parsed.toString());
+    rawUrl.searchParams.set('raw', '1');
+    return {
+      previewUrl: rawUrl.toString(),
+      downloadUrl: dlUrl.toString(),
+      isGoogleDrive: false,
+      isSafe: true,
+    };
+  }
+
+  return {
+    previewUrl: parsed.toString(),
+    downloadUrl: parsed.toString(),
+    isGoogleDrive: false,
+    isSafe: true,
+  };
+}
+
+export function formatPdfSize(bytes?: number): string {
+  if (!bytes || !Number.isFinite(bytes) || bytes <= 0) return '';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+export async function validatePdfFile(
+  file: File
+): Promise<{ valid: true } | { valid: false; reason: string }> {
+  const nameOk = file.name.toLowerCase().endsWith('.pdf');
+  const mimeOk = file.type === 'application/pdf' || file.type === '';
+  if (!nameOk && file.type !== 'application/pdf') {
+    return { valid: false, reason: 'Please select a valid .pdf document.' };
+  }
+  if (!mimeOk) {
+    return { valid: false, reason: 'Unsupported file type. Upload a PDF file only.' };
+  }
+  if (file.size <= 0) {
+    return { valid: false, reason: 'The selected PDF file appears to be empty.' };
+  }
+  if (file.size > MAX_CV_PDF_BYTES) {
+    return {
+      valid: false,
+      reason: `PDF is too large (${formatPdfSize(file.size)}). Maximum allowed size is 10 MB.`,
+    };
+  }
+  try {
+    const header = await file.slice(0, 5).text();
+    if (!header.startsWith('%PDF-')) {
+      return {
+        valid: false,
+        reason: 'This file does not appear to be a real PDF document.',
+      };
+    }
+  } catch {
+    // Allow if slice reading fails in an unusual browser context
+  }
+  return { valid: true };
 }
 
 export const DEFAULT_CV_CONFIG: CvConfig = {
@@ -58,6 +178,11 @@ export const DEFAULT_CV_CONFIG: CvConfig = {
   certifications: [],
   showFeaturedProducts: true,
   showWebPlatforms: true,
+  pdfUrl: '',
+  pdfFileName: '',
+  pdfSizeBytes: 0,
+  pdfUpdatedAtMs: 0,
+  preferUploadedPdf: true,
   experience: [
     {
       id: 'campus-market',

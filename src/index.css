@@ -793,32 +793,61 @@
 
 /* Subtle print layout for CV sheet */
 @media print {
+  @page {
+    margin: 12mm;
+  }
+  html,
+  body {
+    background: #fff !important;
+    color: #111 !important;
+    overflow: visible !important;
+    height: auto !important;
+  }
   body * {
     visibility: hidden;
+    animation: none !important;
+    transition: none !important;
   }
   [role="dialog"],
   [role="dialog"] aside,
   [role="dialog"] aside > div {
     position: static !important;
+    inset: auto !important;
     overflow: visible !important;
     transform: none !important;
     max-width: none !important;
+    max-height: none !important;
+    width: 100% !important;
     height: auto !important;
     margin: 0 !important;
+    padding: 0 !important;
     border: none !important;
+    border-radius: 0 !important;
     box-shadow: none !important;
+    backdrop-filter: none !important;
     background: #fff !important;
   }
-  #printable-cv, #printable-cv * {
-    visibility: visible;
+  [role="dialog"] header,
+  [role="dialog"] footer {
+    display: none !important;
+  }
+  #printable-cv,
+  #printable-cv * {
+    visibility: visible !important;
   }
   #printable-cv {
-    position: absolute;
-    left: 0;
-    top: 0;
-    width: 100%;
+    position: static !important;
+    width: 100% !important;
+    padding: 0 !important;
     background: #fff !important;
     color: #111 !important;
     box-shadow: none !important;
+  }
+  #printable-cv .neu-raised-sm,
+  #printable-cv .neu-inset-sm {
+    box-shadow: none !important;
+    background: #fff !important;
+    border: 1px solid #e5e7eb !important;
+    break-inside: avoid;
   }
 }

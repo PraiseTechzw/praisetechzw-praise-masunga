@@ -25,6 +25,7 @@ import {
   Briefcase,
   GraduationCap,
   Award,
+  FileText,
 } from 'lucide-react';
 import {
   PlatformId,
@@ -34,7 +35,12 @@ import {
   PROJECTS,
   SOCIAL_LINKS,
 } from '../data/portfolio';
-import { CvConfig, DEFAULT_CV_CONFIG } from '../data/cv';
+import {
+  CvConfig,
+  DEFAULT_CV_CONFIG,
+  formatPdfSize,
+  normalizeCvPdfUrl,
+} from '../data/cv';
 import { BrandMark } from './BrandMark';
 import { LiquidButton } from './LiquidButton';
 import {
@@ -388,6 +394,26 @@ export const PortfolioModals: React.FC<PortfolioModalsProps> = ({
   cvConfig = DEFAULT_CV_CONFIG,
 }) => {
   const [cvCopied, setCvCopied] = useState(false);
+  const normalizedCvPdf = normalizeCvPdfUrl(cvConfig.pdfUrl);
+  const hasCvPdf = normalizedCvPdf.isSafe && Boolean(normalizedCvPdf.previewUrl);
+  const defaultCvMode: 'pdf' | 'builder' =
+    hasCvPdf && cvConfig.preferUploadedPdf !== false ? 'pdf' : 'builder';
+  const [cvViewMode, setCvViewMode] = useState<'pdf' | 'builder'>(defaultCvMode);
+
+  useEffect(() => {
+    if (cvOpen) {
+      setCvViewMode(hasCvPdf && cvConfig.preferUploadedPdf !== false ? 'pdf' : 'builder');
+    }
+  }, [cvOpen, hasCvPdf, cvConfig.preferUploadedPdf, cvConfig.pdfUrl]);
+
+  const cvPdfFileName =
+    cvConfig.pdfFileName?.trim() ||
+    `${cvConfig.fullName.toLowerCase().replace(/\s+/g, '-')}-cv.pdf`;
+  const pdfEmbedUrl = normalizedCvPdf.isGoogleDrive
+    ? normalizedCvPdf.previewUrl
+    : normalizedCvPdf.previewUrl.includes('#')
+      ? normalizedCvPdf.previewUrl
+      : `${normalizedCvPdf.previewUrl}#toolbar=1&navpanes=0`;
 
   const handleCopyCvSummary = async () => {
     playChime();
@@ -801,27 +827,69 @@ export const PortfolioModals: React.FC<PortfolioModalsProps> = ({
           footer={
             <div className="flex flex-wrap items-center justify-between gap-2.5 print:hidden">
               <div className="flex flex-wrap items-center gap-2">
-                <LiquidButton
-                  variant="gold"
-                  surface="auto"
-                  onClick={() => {
-                    playTick();
-                    window.print();
-                  }}
-                  className="px-4.5 py-2.5 text-xs"
-                >
-                  <Printer className="liquid-accent-icon h-4 w-4" aria-hidden="true" />
-                  <span>Print / Save PDF</span>
-                </LiquidButton>
+                {hasCvPdf ? (
+                  <>
+                    <a
+                      href={normalizedCvPdf.downloadUrl}
+                      download={cvPdfFileName}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={() => playPop()}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-[#EA580C] px-4.5 py-2.5 text-xs font-semibold text-white shadow-[0_8px_20px_rgba(234,88,12,0.28)] hover:bg-[#C2410C] transition-colors"
+                    >
+                      <Download className="h-4 w-4" aria-hidden="true" />
+                      <span>Download PDF</span>
+                    </a>
+                    {cvViewMode === 'pdf' ? (
+                      <a
+                        href={normalizedCvPdf.previewUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={() => playTick()}
+                        className="neu-raised-sm neu-raised-hover inline-flex items-center gap-1.5 rounded-full px-3.5 py-2.5 text-xs font-semibold text-[var(--ink-primary)]"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Open PDF</span>
+                      </a>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          playTick();
+                          window.print();
+                        }}
+                        className="neu-raised-sm neu-raised-hover inline-flex items-center gap-1.5 rounded-full px-3.5 py-2.5 text-xs font-semibold text-[var(--ink-primary)]"
+                      >
+                        <Printer className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Print Built CV</span>
+                      </button>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <LiquidButton
+                      variant="gold"
+                      surface="auto"
+                      onClick={() => {
+                        playTick();
+                        window.print();
+                      }}
+                      className="px-4.5 py-2.5 text-xs"
+                    >
+                      <Printer className="liquid-accent-icon h-4 w-4" aria-hidden="true" />
+                      <span>Print / Save PDF</span>
+                    </LiquidButton>
 
-                <button
-                  type="button"
-                  onClick={handleDownloadCvTxt}
-                  className="neu-raised-sm neu-raised-hover inline-flex items-center gap-1.5 rounded-full px-3.5 py-2.5 text-xs font-semibold text-[var(--ink-primary)]"
-                >
-                  <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Download .txt</span>
-                </button>
+                    <button
+                      type="button"
+                      onClick={handleDownloadCvTxt}
+                      className="neu-raised-sm neu-raised-hover inline-flex items-center gap-1.5 rounded-full px-3.5 py-2.5 text-xs font-semibold text-[var(--ink-primary)]"
+                    >
+                      <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Download .txt</span>
+                    </button>
+                  </>
+                )}
               </div>
 
               <button
@@ -844,6 +912,81 @@ export const PortfolioModals: React.FC<PortfolioModalsProps> = ({
             </div>
           }
         >
+          {hasCvPdf && (
+            <div className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--hairline)] bg-[var(--surface-raised)]/92 px-6 py-3 backdrop-blur-xl print:hidden">
+              <div className="inline-flex rounded-full neu-inset-sm p-1 gap-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    playTick();
+                    setCvViewMode('pdf');
+                  }}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                    cvViewMode === 'pdf'
+                      ? 'bg-[#EA580C] text-white shadow-sm'
+                      : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
+                  }`}
+                >
+                  <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>PDF Document</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    playTick();
+                    setCvViewMode('builder');
+                  }}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                    cvViewMode === 'builder'
+                      ? 'bg-[#EA580C] text-white shadow-sm'
+                      : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
+                  }`}
+                >
+                  <Briefcase className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Interactive CV</span>
+                </button>
+              </div>
+              <span className="text-[11px] font-mono text-[var(--ink-muted)] truncate max-w-[200px]">
+                {[cvPdfFileName, formatPdfSize(cvConfig.pdfSizeBytes)]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </span>
+            </div>
+          )}
+
+          {hasCvPdf && cvViewMode === 'pdf' ? (
+            <div className="p-4 sm:p-6 space-y-3 print:hidden">
+              <div className="overflow-hidden rounded-[22px] border border-[var(--hairline)] bg-white shadow-[0_12px_36px_rgba(12,8,28,0.14)]">
+                <iframe
+                  src={pdfEmbedUrl}
+                  title={`${cvConfig.fullName} CV PDF`}
+                  className="h-[68vh] min-h-[460px] w-full border-0 bg-white"
+                />
+              </div>
+              <p className="text-center text-xs text-[var(--ink-muted)]">
+                If your browser does not display embedded PDFs inline, use{' '}
+                <a
+                  href={normalizedCvPdf.previewUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-semibold text-[var(--accent-violet)] underline underline-offset-2"
+                >
+                  Open PDF
+                </a>{' '}
+                or{' '}
+                <a
+                  href={normalizedCvPdf.downloadUrl}
+                  download={cvPdfFileName}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-semibold text-[var(--accent-orange)] underline underline-offset-2"
+                >
+                  Download PDF
+                </a>
+                .
+              </p>
+            </div>
+          ) : (
           <div id="printable-cv" className="p-6 sm:p-8 space-y-6">
             {/* Identity Header */}
             <div className="space-y-3 border-b border-[var(--hairline)] pb-5">
@@ -1090,6 +1233,7 @@ export const PortfolioModals: React.FC<PortfolioModalsProps> = ({
               </div>
             </div>
           </div>
+          )}
         </DrawerShell>
       )}
     </AnimatePresence>

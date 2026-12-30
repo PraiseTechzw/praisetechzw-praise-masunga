@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Save,
   Plus,
@@ -11,6 +11,14 @@ import {
   Code2,
   Award,
   Globe,
+  FileUp,
+  FileText,
+  ExternalLink,
+  Download,
+  AlertCircle,
+  CheckCircle2,
+  Loader2,
+  Link2,
 } from 'lucide-react';
 import {
   CvConfig,
@@ -18,7 +26,14 @@ import {
   CvExperienceItem,
   CvSkillGroup,
   DEFAULT_CV_CONFIG,
+  formatPdfSize,
+  normalizeCvPdfUrl,
+  validatePdfFile,
 } from '../../data/cv';
+import {
+  removeCvPdfFromStorage,
+  uploadCvPdfToStorage,
+} from '../../lib/adminData';
 
 interface CvEditorPanelProps {
   config: CvConfig;
@@ -34,12 +49,93 @@ export const CvEditorPanel: React.FC<CvEditorPanelProps> = ({
   const [draft, setDraft] = useState<CvConfig>(config);
   const [languagesText, setLanguagesText] = useState(config.languages.join(', '));
   const [certsText, setCertsText] = useState(config.certifications.join('\n'));
+  const [uploadingPdf, setUploadingPdf] = useState(false);
+  const [pdfDragActive, setPdfDragActive] = useState(false);
+  const [pdfNotice, setPdfNotice] = useState<{
+    tone: 'success' | 'error' | 'info';
+    text: string;
+  } | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     setDraft(config);
     setLanguagesText(config.languages.join(', '));
     setCertsText(config.certifications.join('\n'));
   }, [config]);
+
+  const normalizedPdf = normalizeCvPdfUrl(draft.pdfUrl);
+  const hasPdfInput = Boolean((draft.pdfUrl ?? '').trim());
+  const hasValidPdf = hasPdfInput && normalizedPdf.isSafe;
+
+  const buildCleanedDraft = (override?: Partial<CvConfig>): CvConfig => ({
+    ...draft,
+    ...override,
+    languages: languagesText
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean),
+    certifications: certsText
+      .split('\n')
+      .map((s) => s.trim())
+      .filter(Boolean),
+  });
+
+  const handlePdfFileSelected = async (file: File | undefined) => {
+    if (!file) return;
+    setPdfNotice(null);
+
+    const check = await validatePdfFile(file);
+    if (!check.valid) {
+      setPdfNotice({ tone: 'error', text: check.reason });
+      return;
+    }
+
+    setUploadingPdf(true);
+    try {
+      const uploaded = await uploadCvPdfToStorage(file);
+      const nextPatch: Partial<CvConfig> = {
+        pdfUrl: uploaded.url,
+        pdfFileName: uploaded.fileName,
+        pdfSizeBytes: uploaded.sizeBytes,
+        pdfUpdatedAtMs: uploaded.updatedAtMs,
+        preferUploadedPdf: true,
+      };
+      const cleaned = buildCleanedDraft(nextPatch);
+      setDraft((prev) => ({ ...prev, ...nextPatch }));
+      await onSave(cleaned);
+      setPdfNotice({
+        tone: 'success',
+        text: `Uploaded and published "${uploaded.fileName}" (${formatPdfSize(uploaded.sizeBytes)}). Visitors can now preview and download it live.`,
+      });
+    } catch (err) {
+      const message =
+        err instanceof Error
+          ? err.message
+          : 'Unable to upload PDF. Try pasting a direct PDF URL instead.';
+      setPdfNotice({ tone: 'error', text: message });
+    } finally {
+      setUploadingPdf(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
+
+  const handleRemovePdf = async () => {
+    const previousUrl = draft.pdfUrl ?? '';
+    const nextPatch: Partial<CvConfig> = {
+      pdfUrl: '',
+      pdfFileName: '',
+      pdfSizeBytes: 0,
+      pdfUpdatedAtMs: 0,
+    };
+    setDraft((prev) => ({ ...prev, ...nextPatch }));
+    setPdfNotice({
+      tone: 'info',
+      text: 'PDF CV removed from draft. Click "Save live CV" to publish this change.',
+    });
+    if (previousUrl.includes('firebasestorage.googleapis.com')) {
+      await removeCvPdfFromStorage();
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -171,6 +267,217 @@ export const CvEditorPanel: React.FC<CvEditorPanelProps> = ({
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
         {/* Left: Editing sections */}
         <div className="xl:col-span-8 space-y-5">
+          {/* Official PDF CV Upload & Link */}
+          <section className="neu-admin-raised rounded-[26px] p-6 space-y-4 border border-white/[0.06]">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <div className="neu-admin-inset-sm flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[#EA580C]">
+                  <FileText className="h-5 w-5" aria-hidden="true" />
+                </div>
+                <div>
+                  <h3 className="font-display text-base font-semibold text-white">
+                    Official PDF CV
+                  </h3>
+                  <p className="mt-0.5 text-xs text-white/55">
+                    Upload your real PDF resume (up to 10 MB) or paste a direct PDF link so visitors can view and download it directly. Keep filling in the sections below for anything you want to add or keep searchable.
+                  </p>
+                </div>
+              </div>
+              {hasValidPdf && (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-3 py-1 text-[11px] font-semibold text-emerald-300 border border-emerald-400/20">
+                  <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>PDF linked</span>
+                </span>
+              )}
+            </div>
+
+            {/* Drag & drop PDF upload zone */}
+            <div
+              onDragOver={(e) => {
+                e.preventDefault();
+                setPdfDragActive(true);
+              }}
+              onDragLeave={() => setPdfDragActive(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setPdfDragActive(false);
+                const dropped = e.dataTransfer.files?.[0];
+                void handlePdfFileSelected(dropped);
+              }}
+              className={`rounded-2xl border border-dashed p-5 transition-colors ${
+                pdfDragActive
+                  ? 'border-[#4F6BFF] bg-[#4F6BFF]/10'
+                  : 'border-white/15 bg-black/20'
+              }`}
+            >
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="application/pdf,.pdf"
+                className="hidden"
+                onChange={(e) => void handlePdfFileSelected(e.target.files?.[0])}
+              />
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                <div className="flex items-start gap-3">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/[0.06] text-white/80">
+                    {uploadingPdf ? (
+                      <Loader2 className="h-5 w-5 animate-spin text-[#4F6BFF]" aria-hidden="true" />
+                    ) : (
+                      <FileUp className="h-5 w-5 text-[#4F6BFF]" aria-hidden="true" />
+                    )}
+                  </div>
+                  <div>
+                    <p className="text-sm font-semibold text-white">
+                      {uploadingPdf
+                        ? 'Uploading PDF to Firebase Storage...'
+                        : hasValidPdf
+                          ? draft.pdfFileName || 'Custom PDF attached'
+                          : 'Drop your CV PDF here'}
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-white/50">
+                      {hasValidPdf
+                        ? [
+                            formatPdfSize(draft.pdfSizeBytes),
+                            draft.pdfUpdatedAtMs
+                              ? `Updated ${new Date(draft.pdfUpdatedAtMs).toLocaleDateString()}`
+                              : '',
+                            normalizedPdf.isGoogleDrive ? 'Google Drive preview ready' : '',
+                          ]
+                            .filter(Boolean)
+                            .join(' · ') || 'Ready to preview & download'
+                        : 'Only real .pdf files are accepted (max 10 MB). Stored securely in Firebase Storage.'}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    disabled={uploadingPdf}
+                    onClick={() => fileInputRef.current?.click()}
+                    className="neu-admin-btn-primary inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-xs font-semibold text-white disabled:opacity-60"
+                  >
+                    <FileUp className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{hasValidPdf ? 'Replace PDF' : 'Upload PDF'}</span>
+                  </button>
+                  {hasValidPdf && (
+                    <button
+                      type="button"
+                      onClick={() => void handleRemovePdf()}
+                      className="neu-admin-btn inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold text-rose-300 hover:text-rose-200"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Remove</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Direct URL option */}
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+              <label className="space-y-1 sm:col-span-8">
+                <span className="inline-flex items-center gap-1.5 text-xs text-white/55">
+                  <Link2 className="h-3.5 w-3.5 text-[#4F6BFF]" aria-hidden="true" />
+                  <span>Or paste a PDF URL (Google Drive, Dropbox, GitHub, or /cv.pdf)</span>
+                </span>
+                <input
+                  type="text"
+                  value={draft.pdfUrl ?? ''}
+                  onChange={(e) => {
+                    const nextUrl = e.target.value;
+                    setDraft((prev) => ({
+                      ...prev,
+                      pdfUrl: nextUrl,
+                      pdfFileName:
+                        prev.pdfFileName ||
+                        (nextUrl.trim().toLowerCase().endsWith('.pdf')
+                          ? nextUrl.trim().split('/').pop()?.split('?')[0] ?? ''
+                          : ''),
+                    }));
+                  }}
+                  placeholder="https://drive.google.com/file/d/.../view or /cv.pdf"
+                  className="h-10 w-full rounded-xl neu-admin-inset-sm px-3.5 text-xs text-white focus:outline-none focus:ring-1 focus:ring-[#2563EB]"
+                />
+              </label>
+              <label className="space-y-1 sm:col-span-4">
+                <span className="text-xs text-white/55">Download file name</span>
+                <input
+                  type="text"
+                  value={draft.pdfFileName ?? ''}
+                  onChange={(e) => setDraft({ ...draft, pdfFileName: e.target.value })}
+                  placeholder="Praise-Masunga-CV.pdf"
+                  className="h-10 w-full rounded-xl neu-admin-inset-sm px-3.5 text-xs text-white focus:outline-none focus:ring-1 focus:ring-[#2563EB]"
+                />
+              </label>
+            </div>
+
+            {hasPdfInput && !normalizedPdf.isSafe && (
+              <div className="flex items-start gap-2 rounded-xl border border-amber-400/25 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-200">
+                <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
+                <span>
+                  Enter a safe relative path starting with <code>/</code> (like <code>/cv.pdf</code>) or a full <code>https://</code> link.
+                </span>
+              </div>
+            )}
+
+            {pdfNotice && (
+              <div
+                className={`flex items-start gap-2 rounded-xl border px-3.5 py-2.5 text-xs ${
+                  pdfNotice.tone === 'success'
+                    ? 'border-emerald-400/25 bg-emerald-500/10 text-emerald-200'
+                    : pdfNotice.tone === 'error'
+                      ? 'border-rose-400/25 bg-rose-500/10 text-rose-200'
+                      : 'border-white/10 bg-white/5 text-white/75'
+                }`}
+              >
+                {pdfNotice.tone === 'success' ? (
+                  <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
+                ) : (
+                  <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
+                )}
+                <span>{pdfNotice.text}</span>
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+              <label className="inline-flex items-center gap-2.5 cursor-pointer text-xs text-white/80">
+                <input
+                  type="checkbox"
+                  checked={draft.preferUploadedPdf !== false}
+                  onChange={(e) =>
+                    setDraft({ ...draft, preferUploadedPdf: e.target.checked })
+                  }
+                  className="h-4 w-4 accent-[#2563EB]"
+                />
+                <span>Show uploaded PDF to visitors by default</span>
+              </label>
+
+              {hasValidPdf && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <a
+                    href={normalizedPdf.previewUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="neu-admin-btn inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[11px] font-semibold text-white/85 hover:text-white"
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Preview PDF</span>
+                  </a>
+                  <a
+                    href={normalizedPdf.downloadUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    download={draft.pdfFileName || 'Praise-Masunga-CV.pdf'}
+                    className="neu-admin-btn inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[11px] font-semibold text-white/85 hover:text-white"
+                  >
+                    <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Test download</span>
+                  </a>
+                </div>
+              )}
+            </div>
+          </section>
+
           {/* Identity */}
           <section className="neu-admin-raised rounded-[26px] p-6 space-y-4">
             <div className="flex items-center gap-2">
