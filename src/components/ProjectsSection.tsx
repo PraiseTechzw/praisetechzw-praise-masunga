@@ -3,40 +3,23 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   ArrowRight,
   ArrowUpRight,
-  Wifi,
-  Puzzle,
-  Grid3x3,
-  BookOpen,
-  ShoppingCart,
-  Wallet,
-  Flower2,
-  School,
-  GraduationCap,
-  HeartHandshake,
-  Code2,
-  Building2,
-  Globe,
-  ExternalLink,
-  Lock,
   Sparkles,
   Search,
   X,
   SlidersHorizontal,
-  Maximize2,
-  CheckCircle2,
-  Calendar,
-  Award,
   LayoutGrid,
   List,
+  MonitorPlay,
 } from 'lucide-react';
 import { PROJECTS, ProjectCategory, ProjectItem } from '../data/portfolio';
 import { TechDock } from './TechDock';
 import { SkillTreeModal } from './SkillTreeModal';
 import { SelectedWorkShowcase, WorkViewMode } from './SelectedWorkShowcase';
+import { ClientBuildsShowcase, ClientViewMode } from './ClientBuildsShowcase';
 import { MagneticWrap } from './MagneticWrap';
 import { LiquidButton } from './LiquidButton';
 import { Tooltip } from './Tooltip';
-import { playClose, playHover, playOpen, playPress, playTick, playZoom } from '../utils/sound';
+import { playClose, playOpen, playPress, playTick } from '../utils/sound';
 import { trackEvent } from '../lib/analytics';
 
 interface ProjectsSectionProps {
@@ -47,76 +30,6 @@ interface ProjectsSectionProps {
 
 const CATEGORIES: ProjectCategory[] = ['All', 'Apps', 'Games', 'AI', 'Web'];
 
-function ProjectIcon({
-  iconKey,
-  color,
-  size = 'h-7 w-7',
-}: {
-  iconKey: ProjectItem['iconKey'];
-  color: string;
-  size?: string;
-}) {
-  const style = { color };
-  switch (iconKey) {
-    case 'wifi':
-      return <Wifi className={size} style={style} strokeWidth={2.1} aria-hidden="true" />;
-    case 'puzzle':
-      return <Puzzle className={size} style={style} strokeWidth={2.1} aria-hidden="true" />;
-    case 'grid':
-      return <Grid3x3 className={size} style={style} strokeWidth={2.1} aria-hidden="true" />;
-    case 'book':
-      return <BookOpen className={size} style={style} strokeWidth={2.1} aria-hidden="true" />;
-    case 'cart':
-      return <ShoppingCart className={size} style={style} strokeWidth={2.1} aria-hidden="true" />;
-    case 'wallet':
-      return <Wallet className={size} style={style} strokeWidth={2.1} aria-hidden="true" />;
-    case 'lotus':
-      return <Flower2 className={size} style={style} strokeWidth={2.1} aria-hidden="true" />;
-    case 'school':
-      return <School className={size} style={style} strokeWidth={2.1} aria-hidden="true" />;
-    case 'graduation':
-      return <GraduationCap className={size} style={style} strokeWidth={2.1} aria-hidden="true" />;
-    case 'heart':
-      return <HeartHandshake className={size} style={style} strokeWidth={2.1} aria-hidden="true" />;
-    case 'code':
-      return <Code2 className={size} style={style} strokeWidth={2.1} aria-hidden="true" />;
-    case 'hotel':
-      return <Building2 className={size} style={style} strokeWidth={2.1} aria-hidden="true" />;
-  }
-}
-
-/**
- * Lazy-loaded high-resolution preview with shimmer placeholder and crisp blur-to-sharp reveal.
- */
-const LazyClientPreview: React.FC<{
-  src: string;
-  alt: string;
-  className?: string;
-}> = ({ src, alt, className = '' }) => {
-  const [loaded, setLoaded] = useState(false);
-
-  return (
-    <>
-      {!loaded && (
-        <span
-          className="pointer-events-none absolute inset-0 animate-pulse bg-gradient-to-r from-[#16102E] via-[#261B4D] to-[#16102E]"
-          aria-hidden="true"
-        />
-      )}
-      <img
-        src={src}
-        alt={alt}
-        loading="lazy"
-        decoding="async"
-        onLoad={() => setLoaded(true)}
-        className={`${className} transition-[opacity,filter,transform] duration-700 ease-[cubic-bezier(0.22,0.61,0.36,1)] ${
-          loaded ? 'opacity-100 blur-0' : 'opacity-0 blur-[8px]'
-        }`}
-      />
-    </>
-  );
-};
-
 export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
   onSelectProject,
   onStartProject,
@@ -125,6 +38,7 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
   const [category, setCategory] = useState<ProjectCategory>('All');
   const [compactView, setCompactView] = useState(false);
   const [workView, setWorkView] = useState<WorkViewMode>('bento');
+  const [clientView, setClientView] = useState<ClientViewMode>('stage');
   const [activeTech, setActiveTech] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [previewSite, setPreviewSite] = useState<ProjectItem | null>(null);
@@ -509,215 +423,65 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
                       : 'mt-8 scroll-mt-24'
                   }
                 >
-                  <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+                  <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
                     <div>
                       <p className="type-eyebrow text-[#A78BFA]">
                         Client &amp; Institutional Builds
                       </p>
-                      <h3 className="mt-1 font-display text-2xl sm:text-[28px] font-extrabold tracking-[-0.02em] text-white leading-tight">
+                      <h3 className="mt-1 font-display text-2xl sm:text-[30px] font-extrabold tracking-[-0.022em] text-white leading-tight">
                         Websites, Education Platforms &amp; Institutional Systems
                       </h3>
+                      <p className="mt-1.5 text-xs sm:text-sm text-[var(--band-ink-muted)] max-w-[54ch]">
+                        Digital platforms built for schools, organisations, hospitality teams, and business clients.
+                        <span className="ml-2 font-mono text-[11px] text-white/55 tabular-nums">
+                          {webPlatforms.length} builds · {webPlatforms.filter((s) => s.status === 'Live').length} live
+                          {webPlatforms.some((s) => s.status !== 'Live')
+                            ? ` · ${webPlatforms.filter((s) => s.status !== 'Live').length} demo`
+                            : ''}
+                        </span>
+                      </p>
                     </div>
-                    <p className="text-xs sm:text-sm text-[var(--band-ink-muted)] max-w-[38ch]">
-                      Digital platforms built for schools, organisations, hospitality teams, and business clients.
-                    </p>
+
+                    {/* Stage / Gallery Switcher */}
+                    <div
+                      role="group"
+                      aria-label="Client builds layout view"
+                      className="neu-band-inset-sm inline-flex items-center rounded-full border border-white/[0.08] p-1 self-start lg:self-auto shrink-0"
+                    >
+                      {([
+                        { id: 'stage' as const, label: 'Stage', Icon: MonitorPlay },
+                        { id: 'gallery' as const, label: 'Gallery', Icon: LayoutGrid },
+                      ]).map(({ id, label, Icon }) => {
+                        const active = clientView === id;
+                        return (
+                          <button
+                            key={id}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => {
+                              playTick();
+                              setClientView(id);
+                            }}
+                            className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                              active
+                                ? 'bg-[#6D28D9] text-white shadow-[0_4px_12px_rgba(109,40,217,0.45)]'
+                                : 'text-[var(--band-ink-muted)] hover:text-white'
+                            }`}
+                          >
+                            <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>{label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
 
-                  <div className="mt-7 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-                    {webPlatforms.map((site) => (
-                      <article
-                        key={site.id}
-                        onMouseEnter={() => playHover()}
-                        className="group relative flex flex-col justify-between overflow-hidden rounded-[24px] border border-white/[0.11] neu-band-raised transition-all duration-300 hover:-translate-y-1.5 hover:border-violet-400/55 hover:shadow-[-6px_-6px_20px_rgba(118,96,204,0.22),16px_22px_46px_rgba(4,2,14,0.82),inset_0_1px_0_rgba(255,255,255,0.18)]"
-                      >
-                        {/* Sleek Browser Window Frame with Lazy High-Res Preview & Zoom */}
-                        <div className="relative">
-                          {/* Refined Frosted Window Chrome Strip */}
-                          <div className="flex items-center gap-2 border-b border-white/[0.09] bg-[#0B071C]/86 px-3.5 py-2.5 backdrop-blur-xl backdrop-saturate-150">
-                            <span className="flex items-center gap-1.5 shrink-0" aria-hidden="true">
-                              <span className="h-2.5 w-2.5 rounded-full bg-rose-400/80" />
-                              <span className="h-2.5 w-2.5 rounded-full bg-amber-400/80" />
-                              <span className="h-2.5 w-2.5 rounded-full bg-emerald-400/80" />
-                            </span>
-
-                            <div className="mx-1 flex min-w-0 flex-1 items-center gap-1.5 rounded-md bg-white/[0.055] px-2.5 py-1 type-meta text-[var(--band-ink-muted)] border border-white/[0.06]">
-                              {site.repoPrivate ? (
-                                <Lock className="h-2.5 w-2.5 shrink-0 text-[#FBBF24]" aria-hidden="true" />
-                              ) : (
-                                <Globe className="h-2.5 w-2.5 shrink-0 text-emerald-400" aria-hidden="true" />
-                              )}
-                              <span className="truncate">{site.domain ?? site.status}</span>
-                            </div>
-
-                            <span
-                              className={`shrink-0 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-[0.06em] ${
-                                site.status === 'Live'
-                                  ? 'border-emerald-400/35 bg-emerald-400/12 text-emerald-300'
-                                  : 'border-amber-400/35 bg-amber-400/12 text-amber-300'
-                              }`}
-                            >
-                              <span
-                                className={`h-1.5 w-1.5 rounded-full ${
-                                  site.status === 'Live' ? 'bg-emerald-400' : 'bg-amber-400'
-                                }`}
-                                aria-hidden="true"
-                              />
-                              {site.status}
-                            </span>
-                          </div>
-
-                          {/* Lazy-Loaded High-Resolution Screenshot with Smooth Hover Zoom & Light Sweep */}
-                          <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#0E0A20]">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                playOpen();
-                                onSelectProject(site);
-                              }}
-                              aria-label={`View case study details for ${site.name}`}
-                              className="block h-full w-full text-left focus-visible:outline-offset-[-2px]"
-                            >
-                              {site.coverImage ? (
-                                <LazyClientPreview
-                                  src={site.coverImage}
-                                  alt={`${site.name} high-resolution website preview`}
-                                  className="h-full w-full object-cover object-top group-hover:scale-[1.075]"
-                                />
-                              ) : (
-                                <div className="flex h-full w-full items-center justify-center">
-                                  <ProjectIcon
-                                    iconKey={site.iconKey}
-                                    color={site.accentHex}
-                                    size="h-9 w-9"
-                                  />
-                                </div>
-                              )}
-                            </button>
-
-                            {/* Diagonal specular glass light sweep on hover */}
-                            <div
-                              className="pointer-events-none absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/[0.13] to-transparent skew-x-[-18deg] transition-transform duration-1000 ease-[cubic-bezier(0.22,0.61,0.36,1)] group-hover:translate-x-[135%]"
-                              aria-hidden="true"
-                            />
-
-                            {/* Subtle bottom gradient for seamless frame-to-card blend */}
-                            <div
-                              className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#16102E]/92 via-[#16102E]/35 to-transparent"
-                              aria-hidden="true"
-                            />
-
-                            {/* Fullscreen Hi-Res Preview Zoom Button */}
-                            {site.coverImage && (
-                              <Tooltip content="Zoom full preview" position="top" className="absolute right-3 top-3 z-10">
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    playZoom();
-                                    setPreviewSite(site);
-                                  }}
-                                  aria-label={`Zoom high-resolution preview of ${site.name}`}
-                                  className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/25 bg-[#0B071C]/72 text-white backdrop-blur-xl backdrop-saturate-150 shadow-[0_6px_18px_rgba(4,2,14,0.5)] opacity-85 sm:opacity-0 transition-all duration-300 group-hover:opacity-100 hover:scale-110 hover:border-amber-300/60 hover:text-[#FDE68A]"
-                                >
-                                  <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
-                                </button>
-                              </Tooltip>
-                            )}
-
-                            {/* Structured Hover Case Study Cue */}
-                            <span
-                              className="pointer-events-none absolute bottom-3 right-3 inline-flex items-center gap-1 rounded-full border border-white/22 bg-[#0B071C]/74 px-3 py-1 text-[11px] font-semibold text-white backdrop-blur-xl backdrop-saturate-150 shadow-[0_8px_20px_rgba(4,2,14,0.45)] opacity-0 translate-y-1.5 transition-all duration-300 group-hover:opacity-100 group-hover:translate-y-0"
-                              aria-hidden="true"
-                            >
-                              <span>Open Case Study</span>
-                              <ArrowUpRight className="h-3 w-3 text-[#FBBF24]" />
-                            </span>
-                          </div>
-                        </div>
-
-                        {/* Client-Focused Body Copy, Structured Case-Study Badges & Dual Actions */}
-                        <div className="flex flex-1 flex-col justify-between p-5 pt-4">
-                          <div>
-                            {/* Structured Case-Study Metadata Badge Row */}
-                            <div className="flex flex-wrap items-center gap-1.5 mb-2.5">
-                              <span className="inline-flex items-center gap-1 rounded-md border border-violet-400/30 bg-violet-500/15 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-[#DDD6FE]">
-                                <Award className="h-2.5 w-2.5 text-[#C4B5FD]" aria-hidden="true" />
-                                <span>Case Study</span>
-                              </span>
-                              <span className="inline-flex items-center gap-1 rounded-md border border-white/10 bg-white/[0.045] px-2 py-0.5 type-meta text-[var(--band-ink-muted)]">
-                                <Calendar className="h-2.5 w-2.5" aria-hidden="true" />
-                                <span>{site.year}</span>
-                              </span>
-                              <span className="inline-flex items-center rounded-md border border-amber-400/25 bg-amber-400/10 px-2 py-0.5 text-[10px] font-semibold text-[#FDE68A]">
-                                {site.categoryLabel}
-                              </span>
-                            </div>
-
-                            <h4 className="font-display text-[19px] font-extrabold text-white leading-snug group-hover:text-[#FDE68A] transition-colors duration-200">
-                              {site.name}
-                            </h4>
-                            {site.role && (
-                              <p className="mt-0.5 text-[11.5px] font-medium text-[#C4B5FD]/90">
-                                {site.role}
-                              </p>
-                            )}
-                            <p className="mt-2 text-xs sm:text-[13.5px] leading-[1.62] text-[var(--band-ink-muted)]">
-                              {site.summary}
-                            </p>
-
-                            {/* Structured Deliverable Micro-Badges */}
-                            {site.deliverables && site.deliverables.length > 0 && (
-                              <div className="mt-3 flex flex-wrap gap-1.5">
-                                {site.deliverables.slice(0, 3).map((item) => (
-                                  <span
-                                    key={item}
-                                    className="inline-flex items-center gap-1 rounded-full border border-emerald-400/20 bg-emerald-400/[0.08] px-2.5 py-0.5 text-[10.5px] font-medium text-emerald-200"
-                                  >
-                                    <CheckCircle2
-                                      className="h-2.5 w-2.5 text-emerald-400 shrink-0"
-                                      aria-hidden="true"
-                                    />
-                                    <span>{item}</span>
-                                  </span>
-                                ))}
-                              </div>
-                            )}
-
-                            <p className="mt-3 type-meta text-[#C4B5FD]/78">
-                              {site.stack.join(' · ')}
-                            </p>
-                          </div>
-
-                          <div className="mt-5 flex items-center justify-between gap-3 border-t border-white/[0.08] pt-3.5">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                playOpen();
-                                onSelectProject(site);
-                              }}
-                              className="inline-flex items-center gap-1.5 text-xs font-semibold text-white hover:text-[#FB923C] transition-colors"
-                            >
-                              <span>View Case Study</span>
-                              <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-                            </button>
-
-                            {site.liveUrl && (
-                              <a
-                                href={site.liveUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                onClick={() => playTick()}
-                                className="neu-band-raised-sm inline-flex items-center gap-1.5 rounded-full border border-white/10 px-3.5 py-1.5 text-xs font-semibold text-[var(--band-ink)] hover:border-amber-400/50 hover:text-[#FDE68A]"
-                              >
-                                <span>{site.status === 'Demo' ? 'Live Demo' : 'Visit Site'}</span>
-                                <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                              </a>
-                            )}
-                          </div>
-                        </div>
-                      </article>
-                    ))}
-                  </div>
+                  <ClientBuildsShowcase
+                    projects={webPlatforms}
+                    viewMode={clientView}
+                    onSelectProject={onSelectProject}
+                    onZoomProject={setPreviewSite}
+                  />
 
                   {/* Subtle Client Inquiry Conversion Strip */}
                   <div className="mt-10 flex flex-col gap-4 rounded-[26px] border border-white/[0.1] bg-[#1B1436] px-6 py-5 sm:flex-row sm:items-center sm:justify-between shadow-[-4px_-4px_14px_rgba(94,76,168,0.14),10px_14px_28px_rgba(4,2,14,0.58)]">
