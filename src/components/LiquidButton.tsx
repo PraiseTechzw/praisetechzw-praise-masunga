@@ -58,23 +58,25 @@ export const LiquidButton: React.FC<LiquidButtonProps> = (props) => {
       {/* Subtle capsule glass rim sheen */}
       <span className="liquid-glass-sheen" aria-hidden="true" />
 
-      {/* Organic rising water-wave chamber (ripples softly at idle, surges full on hover) */}
+      {/* Organic rising water-wave chamber (ripples softly at idle, glides smoothly up on hover) */}
       <span className="liquid-fill" aria-hidden="true">
-        <svg
-          className="liquid-wave-track liquid-wave-track-b"
-          viewBox="0 0 560 32"
-          preserveAspectRatio="none"
-        >
-          <path d={WAVE_PATH_B} fill={waveBackColor} />
-        </svg>
-        <svg
-          className="liquid-wave-track liquid-wave-track-a"
-          viewBox="0 0 560 32"
-          preserveAspectRatio="none"
-        >
-          <path d={WAVE_PATH_A} fill={waveFrontColor} />
-        </svg>
-        <span className={bodyClass} />
+        <span className="liquid-idle-layer">
+          <svg
+            className="liquid-wave-track liquid-wave-track-b"
+            viewBox="0 0 560 32"
+            preserveAspectRatio="none"
+          >
+            <path d={WAVE_PATH_B} fill={waveBackColor} />
+          </svg>
+          <svg
+            className="liquid-wave-track liquid-wave-track-a"
+            viewBox="0 0 560 32"
+            preserveAspectRatio="none"
+          >
+            <path d={WAVE_PATH_A} fill={waveFrontColor} />
+          </svg>
+          <span className={bodyClass} />
+        </span>
       </span>
 
       {/* Translucent rising micro-bubbles inside the liquid during hover fill */}

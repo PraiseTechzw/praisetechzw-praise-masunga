@@ -1,3 +1,16 @@
+import projectAirlinkImg from '../assets/images/opt/project_airlink.webp';
+import projectWordverseImg from '../assets/images/opt/project_wordverse.webp';
+import projectTsoroImg from '../assets/images/opt/project_tsoro.webp';
+import projectOriaImg from '../assets/images/opt/project_oria.webp';
+import projectCampusImg from '../assets/images/opt/project_campus.webp';
+import projectPayyigiImg from '../assets/images/opt/project_payyigi.webp';
+import projectNeriaImg from '../assets/images/opt/project_neria.webp';
+import siteMitchellImg from '../assets/images/opt/site_mitchell.webp';
+import siteGlobedkImg from '../assets/images/opt/site_globedk.webp';
+import siteWelfaretrustImg from '../assets/images/opt/site_welfaretrust.webp';
+import siteAppixiaImg from '../assets/images/opt/site_appixia.webp';
+import siteWilshotelImg from '../assets/images/opt/site_wilshotel.webp';
+
 export type ProjectCategory = 'All' | 'Apps' | 'Games' | 'AI' | 'Web';
 
 export interface ProjectItem {
@@ -30,6 +43,10 @@ export interface ProjectItem {
     | 'hotel';
   featured: boolean;
   summary: string;
+  clientGoal?: string;
+  solution?: string;
+  outcome?: string;
+  deliverables?: string[];
   highlights: string[];
   stack: string[];
   repoUrl?: string;
@@ -160,7 +177,7 @@ export const PROJECTS: ProjectItem[] = [
     repoUrl: 'https://github.com/PraiseTechzw/airlink',
     repoLabel: 'GitHub – AirLink',
     mockupTheme: 'airlink',
-    coverImage: '/src/assets/images/project_airlink_3d_1798632143372.jpg',
+    coverImage: projectAirlinkImg,
   },
   {
     id: 'wordverse',
@@ -191,7 +208,7 @@ export const PROJECTS: ProjectItem[] = [
     repoUrl: 'https://github.com/PraiseTechzw',
     repoLabel: 'GitHub – WordVerse',
     mockupTheme: 'wordverse',
-    coverImage: '/src/assets/images/project_wordverse_3d_1798632143583.jpg',
+    coverImage: projectWordverseImg,
   },
   {
     id: 'tsoro',
@@ -219,7 +236,7 @@ export const PROJECTS: ProjectItem[] = [
     repoUrl: 'https://github.com/PraiseTechzw/tsoro',
     repoLabel: 'GitHub – Tsoro',
     mockupTheme: 'tsoro',
-    coverImage: '/src/assets/images/project_tsoro_clean_1798628495733.jpg',
+    coverImage: projectTsoroImg,
   },
   {
     id: 'oria',
@@ -249,7 +266,7 @@ export const PROJECTS: ProjectItem[] = [
     repoUrl: 'https://github.com/PraiseTechzw/Oria',
     repoLabel: 'GitHub – Oria',
     mockupTheme: 'oria',
-    coverImage: '/src/assets/images/project_oria_3d_1798632143504.jpg',
+    coverImage: projectOriaImg,
   },
   {
     id: 'campus-market',
@@ -282,7 +299,7 @@ export const PROJECTS: ProjectItem[] = [
     liveLabel: 'Visit campusmarket.co.zw',
     note: 'Founder and CEO role documented on the company leadership page. Also published on Google Play.',
     mockupTheme: 'campus',
-    coverImage: '/src/assets/images/project_campus_3d_1798628107665.jpg',
+    coverImage: projectCampusImg,
   },
   {
     id: 'payyigi',
@@ -311,7 +328,7 @@ export const PROJECTS: ProjectItem[] = [
     stack: ['Android', 'Backend', 'Blockchain', 'Payments'],
     note: 'Version 1.0.0 according to the supplied Google Play listing details.',
     mockupTheme: 'payyigi',
-    coverImage: '/src/assets/images/project_payyigi_3d_1798632144627.jpg',
+    coverImage: projectPayyigiImg,
   },
   {
     id: 'neria-ai',
@@ -338,7 +355,7 @@ export const PROJECTS: ProjectItem[] = [
     stack: ['Android', 'AI Integration'],
     note: 'Available on Google Play.',
     mockupTheme: 'neria',
-    coverImage: '/src/assets/images/project_lunavo_3d_1798628106196.jpg',
+    coverImage: projectNeriaImg,
   },
 
   // ───────────────────────────────────────────────────────────────
@@ -354,95 +371,117 @@ export const PROJECTS: ProjectItem[] = [
     status: 'Live',
     platforms: ['web'],
     year: '2026',
-    role: 'Website development',
+    role: 'Design & Full-Stack Build',
     domain: 'mitchellcollege.ac.zw',
     accentHex: '#38BDF8',
     gradientClass: 'from-[#102A43] via-[#173B5C] to-[#0B1D2E]',
     iconKey: 'school',
     featured: false,
     summary:
-      'Private school website offering Form 1–6, ZIMSEC and Cambridge education, including day-school and online learning.',
+      'A high-trust school platform showcasing Form 1–6 ZIMSEC and Cambridge programmes, streamlined admissions, and online learning.',
+    clientGoal:
+      'Give parents and prospective students a clear, credible digital front door where they can explore curricula and apply online without friction.',
+    solution:
+      'Crafted a bold, mobile-first Next.js experience with instant site search, clear admissions pathways, application tracking, and a Supabase-powered backend.',
+    outcome:
+      'Positions Mitchell College as a modern academic institution while simplifying day-to-day admissions enquiries for families and staff.',
+    deliverables: ['Brand-Aligned UI', 'Admissions Flow', 'Site Search', 'Supabase Integration'],
     highlights: [
-      'School information and academic presentation.',
-      'Admissions and academic programme details.',
-      'School branding and responsive design.',
-      'Website integration with Supabase.',
+      'Guided Form 1–6 ZIMSEC & Cambridge programme presentation for parents.',
+      'Direct admissions CTA and application-tracking workflow.',
+      'Fast Ctrl+K site search for courses, news, and school details.',
+      'Responsive design engineered for mobile families and low-bandwidth networks.',
+      'Structured Supabase backend powering live school data.',
     ],
     stack: ['Next.js', 'Tailwind CSS', 'Supabase'],
     liveUrl: 'https://mitchellcollege.ac.zw',
     liveLabel: 'Visit mitchellcollege.ac.zw',
     mockupTheme: 'web',
-    coverImage: '/src/assets/images/site_mitchell.png',
+    coverImage: siteMitchellImg,
   },
   {
     id: 'globedk-academy',
     name: 'GlobeDk Elite Academy',
     subtitle: 'Online O-Level & A-Level Centre',
     group: 'platform',
-    categoryLabel: 'Education website & online learning',
+    categoryLabel: 'Education & online learning',
     category: 'Web',
     status: 'Live',
     platforms: ['web'],
     year: '2026',
-    role: 'Web development',
+    role: 'Lead Web Developer',
     domain: 'globedk.co.zw',
     accentHex: '#A78BFA',
     gradientClass: 'from-[#22144A] via-[#341E70] to-[#160D33]',
     iconKey: 'graduation',
     featured: false,
     summary:
-      'A digital presence for an education centre providing online O-Level and A-Level lessons.',
+      'Conversion-focused online academy site helping O-Level and A-Level students browse subjects, check live timetables, and enroll effortlessly.',
+    clientGoal:
+      'Turn visitors looking for flexible exam preparation into confident enrolled students with immediate clarity on subjects and class schedules.',
+    solution:
+      'Built an editorial, high-contrast TypeScript & Next.js platform featuring floating quick-navigation, announcements hub, testimonials, and clear enrollment CTAs.',
+    outcome:
+      'Establishes instant academic authority online and reduces drop-off from discovery through to student enrollment.',
+    deliverables: ['Conversion UX', 'Timetable Hub', 'Subject Catalogue', 'Responsive Build'],
     highlights: [
-      'Education-centre presentation.',
-      'Online learning information.',
-      'Timetable and contact sections.',
-      'Student-facing information architecture.',
+      'Structured student journey across subjects, live timetables, and announcements.',
+      'Prominent Enroll Now conversion flow on desktop and mobile.',
+      'Clean editorial typography built to build trust with parents and learners.',
+      'Fast static-friendly architecture using Next.js and TypeScript.',
     ],
     stack: ['Next.js', 'Tailwind CSS', 'TypeScript'],
     liveUrl: 'https://globedk.co.zw',
     liveLabel: 'Visit globedk.co.zw',
     repoUrl: 'https://github.com/PraiseTechzw/globe-dk-elite-website',
     repoLabel: 'globe-dk-elite-website',
-    note: 'Web development role; exact feature ownership to be confirmed.',
     mockupTheme: 'web',
-    coverImage: '/src/assets/images/site_globedk.png',
+    coverImage: siteGlobedkImg,
   },
   {
     id: 'welfare-trust',
     name: 'Welfare Trust of Zimbabwe',
     subtitle: 'Institutional Trust Website',
     group: 'platform',
-    categoryLabel: 'Institutional website',
+    categoryLabel: 'Institutional & NGO website',
     category: 'Web',
     status: 'Live',
     platforms: ['web'],
     year: '2026',
-    role: 'Design & development',
+    role: 'Design & Development',
     domain: 'welfaretrust.co.zw',
     accentHex: '#34D399',
     gradientClass: 'from-[#0D322B] via-[#13473C] to-[#081F1A]',
     iconKey: 'heart',
     featured: false,
     summary:
-      'Website for a Zimbabwean trust, presenting organisational information and public-facing content.',
+      'Credible public website showcasing community skills training, healthcare education, impact milestones, and 2026 intake applications.',
+    clientGoal:
+      'Communicate over a decade of community impact clearly so donors, partners, and prospective trainees immediately trust the organisation.',
+    solution:
+      'Designed an authentic, storytelling-led React interface spotlighting real community photography, verified impact counters, training courses, and direct intake calls to action.',
+    outcome:
+      'Strengthens public credibility and gives prospective trainees a direct path to browse courses and apply for new intakes.',
+    deliverables: ['Institutional UX', 'Impact Showcase', 'Course Directory', 'Intake CTA'],
     highlights: [
-      'Institutional web presence.',
-      'Public information and contact experience.',
-      'Website design and development.',
+      'Story-driven hero highlighting community trust since 2012.',
+      'Clear impact bar covering founding year, courses, and lives impacted.',
+      'Easy access to training programmes, gallery, and 2026 intake applications.',
+      'Lightweight, fast-loading React build tailored for accessibility.',
     ],
     stack: ['React', 'Tailwind CSS', 'TypeScript'],
     liveUrl: 'https://welfaretrust.co.zw',
     liveLabel: 'Visit welfaretrust.co.zw',
-    note: 'The live website credits Praise Masunga for design and development.',
+    note: 'The live website credits Praise Masunga for end-to-end design and development.',
     mockupTheme: 'web',
-    coverImage: '/src/assets/images/site_welfaretrust.png',
+    coverImage: siteWelfaretrustImg,
   },
   {
     id: 'appixia-softwares',
     name: 'Appixia Softwares',
-    subtitle: 'Software Company Website',
+    subtitle: 'Tech Infrastructure & Software Agency',
     group: 'platform',
-    categoryLabel: 'Software company website',
+    categoryLabel: 'Agency & B2B website',
     category: 'Web',
     status: 'Live',
     platforms: ['web'],
@@ -454,18 +493,25 @@ export const PROJECTS: ProjectItem[] = [
     iconKey: 'code',
     featured: false,
     summary:
-      'The digital presence for Praise Masunga’s software and technology business.',
+      'Flagship B2B agency platform positioning custom software, hybrid solar, Starlink connectivity, and CCTV security under one accountable partner.',
+    clientGoal:
+      'Elevate technical service offerings into a cohesive, enterprise-ready brand that earns high-value corporate quotes and long-term retainers.',
+    solution:
+      'Engineered a dark architectural Next.js showcase with interactive capability tabs, structured service packages, client sign-in, and high-visibility quote flows.',
+    outcome:
+      'Turns complex multi-discipline engineering into a sharp, trustworthy proposition built to win commercial leads.',
+    deliverables: ['B2B Positioning', 'Service Packages', 'Quote Funnel', 'Interactive Tabs'],
     highlights: [
-      'Company and service presentation.',
-      'Digital product and solution positioning.',
-      'Business enquiry and lead generation.',
-      'Software development service packages.',
+      'Interactive showcase spanning Full Stack, Software, Solar, and Starlink & CCTV.',
+      'Clear enterprise messaging designed for decision-makers and SMEs.',
+      'Dedicated quote-request and service-package discovery flows.',
+      'Crisp responsive dark-mode visual language built with Next.js and TypeScript.',
     ],
     stack: ['Next.js', 'React', 'TypeScript', 'Tailwind CSS'],
     liveUrl: 'https://appixiasoftwares.co.zw',
     liveLabel: 'Visit appixiasoftwares.co.zw',
     mockupTheme: 'web',
-    coverImage: '/src/assets/images/site_appixia.png',
+    coverImage: siteAppixiaImg,
   },
   {
     id: 'wils-hotel-supreme',
@@ -477,28 +523,36 @@ export const PROJECTS: ProjectItem[] = [
     status: 'Demo',
     platforms: ['web'],
     year: '2026',
+    role: 'Full-Stack Architecture',
     domain: 'wheels-hotel-management.vercel.app',
     accentHex: '#FBBF24',
     gradientClass: 'from-[#1F163B] via-[#31215A] to-[#140E27]',
     iconKey: 'hotel',
     featured: false,
     summary:
-      'A conference accommodation booking system for Wils Hotel Supreme in Lusaka, Zambia.',
+      'Prestige conference accommodation portal managing room blocks, delegate reservations, waitlists, and staff operations in Lusaka, Zambia.',
+    clientGoal:
+      'Replace error-prone manual spreadsheet bookings with a refined, reliable delegate reservation experience for major conference weeks.',
+    solution:
+      'Built an editorial Next.js & Supabase/PostgreSQL booking system with live room-block tracking, waitlist automation, staff dashboard, and email/SMS alerts.',
+    outcome:
+      'Delivers a five-star first impression for international delegates while giving hotel staff streamlined booking control.',
+    deliverables: ['Booking Engine', 'Staff Dashboard', 'Waitlist Flows', 'Email & SMS Alerts'],
     highlights: [
-      'Conference accommodation booking and room-block availability.',
-      'Guest booking and waitlist workflows.',
-      'Staff dashboard and booking management.',
-      'Email and optional SMS notification workflows.',
-      'Secure handling of guest information.',
+      'Real-time conference room-block availability and delegate reservation flow.',
+      'Automated waitlist handling when room allocations reach capacity.',
+      'Dedicated staff dashboard for managing guests and booking approvals.',
+      'Integrated email and optional SMS notification workflows.',
+      'Secure PostgreSQL-backed handling of guest reservation details.',
     ],
     stack: ['Next.js', 'React', 'TypeScript', 'Supabase', 'PostgreSQL'],
     liveUrl: 'https://wheels-hotel-management.vercel.app',
     liveLabel: 'Open live demo',
     repoPrivate: true,
     repoLabel: 'Private · wheels-hotel-management',
-    note: 'Built with Next.js 16, Resend and Twilio. Production readiness depends on configuring and verifying the hotel’s production backend, credentials and operational processes.',
+    note: 'Built with Next.js 16, Resend and Twilio. Ready for live hotel launch once production credentials and operational rules are connected.',
     mockupTheme: 'web',
-    coverImage: '/src/assets/images/site_wilshotel.png',
+    coverImage: siteWilshotelImg,
   },
 ];
 

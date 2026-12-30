@@ -61,7 +61,11 @@ export const Footer: React.FC<FooterProps> = ({ onOpenCV }) => {
 
       <div className="relative z-10 mx-auto max-w-[1220px] px-6">
         {/* Sculpted Neumorphic Contact Deck */}
-        <div className="neu-band-raised rounded-[28px] border border-white/[0.08] p-7 sm:p-10 lg:p-12">
+        <div className="relative overflow-hidden neu-band-raised rounded-[28px] border border-white/[0.1] p-7 sm:p-10 lg:p-12 backdrop-blur-xl backdrop-saturate-150 shadow-[-6px_-6px_20px_rgba(98,78,178,0.18),12px_18px_42px_rgba(4,2,14,0.72),inset_0_1px_0_rgba(255,255,255,0.12)]">
+          <div
+            className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-violet-400/45 to-amber-400/35"
+            aria-hidden="true"
+          />
           <div className="flex flex-col gap-8 lg:flex-row lg:items-center lg:justify-between">
             {/* Left Heading Block */}
             <div className="max-w-[500px]">

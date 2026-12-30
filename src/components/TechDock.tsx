@@ -27,7 +27,7 @@ export const TechDock: React.FC<TechDockProps> = ({ activeTech, onSelectTech }) 
   return (
     <div
       id="technologies"
-      className="neu-band-raised mt-11 scroll-mt-24 rounded-[28px] border border-violet-400/20 px-5 sm:px-6 py-4 backdrop-blur-md"
+      className="neu-band-raised mt-11 scroll-mt-24 rounded-[28px] border border-violet-400/22 px-5 sm:px-6 py-4 backdrop-blur-xl backdrop-saturate-150 shadow-[-6px_-6px_18px_rgba(98,78,178,0.18),10px_14px_34px_rgba(4,2,14,0.68),inset_0_1px_0_rgba(255,255,255,0.12)]"
     >
       <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         {/* Left Title Block */}

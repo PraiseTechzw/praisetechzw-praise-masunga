@@ -14,6 +14,10 @@ import {
   Smartphone,
   Monitor,
   ArrowUpRight,
+  ArrowRight,
+  Target,
+  Layers,
+  TrendingUp,
 } from 'lucide-react';
 import {
   ProjectItem,
@@ -93,7 +97,7 @@ const DrawerShell: React.FC<DrawerShellProps> = ({
       exit={{ opacity: 0 }}
       transition={{ duration: 0.22 }}
       onClick={onClose}
-      className="fixed inset-0 z-50 flex justify-end bg-[#070414]/65 backdrop-blur-md"
+      className="fixed inset-0 z-50 flex justify-end bg-[#060312]/58 backdrop-blur-xl backdrop-saturate-150"
     >
       <motion.aside
         initial={{ x: '100%' }}
@@ -110,7 +114,7 @@ const DrawerShell: React.FC<DrawerShellProps> = ({
         />
 
         {/* Sticky Top Sidebar Header */}
-        <header className="sticky top-0 z-20 flex items-center justify-between gap-4 border-b border-[var(--hairline)] bg-[var(--surface-raised)]/92 px-6 py-4 backdrop-blur-xl shrink-0">
+        <header className="sticky top-0 z-20 flex items-center justify-between gap-4 border-b border-[var(--hairline)] bg-[var(--surface-raised)]/82 px-6 py-4 backdrop-blur-2xl backdrop-saturate-150 shrink-0">
           <div className="min-w-0">
             <p className="font-mono text-[10.5px] font-medium uppercase tracking-[0.16em] text-[var(--accent-orange)] truncate">
               {subtitle ?? 'Details'}
@@ -143,7 +147,7 @@ const DrawerShell: React.FC<DrawerShellProps> = ({
 
         {/* Sticky Bottom Action Bar */}
         {footer && (
-          <footer className="sticky bottom-0 z-20 border-t border-[var(--hairline)] bg-[var(--surface-raised)]/94 px-6 py-4 backdrop-blur-xl shrink-0">
+          <footer className="sticky bottom-0 z-20 border-t border-[var(--hairline)] bg-[var(--surface-raised)]/84 px-6 py-4 backdrop-blur-2xl backdrop-saturate-150 shrink-0">
             {footer}
           </footer>
         )}
@@ -266,7 +270,8 @@ export const PortfolioModals: React.FC<PortfolioModalsProps> = ({
                 <img
                   src={selectedProject.coverImage}
                   alt={`${selectedProject.name} preview`}
-                  referrerPolicy="no-referrer"
+                  loading="eager"
+                  decoding="async"
                   className={`h-full w-full object-cover ${
                     selectedProject.group === 'platform' ? 'object-top' : 'object-right'
                   }`}
@@ -310,6 +315,47 @@ export const PortfolioModals: React.FC<PortfolioModalsProps> = ({
               </p>
             </div>
 
+            {/* Client Brief → Solution → Outcome Case Study Block */}
+            {(selectedProject.clientGoal || selectedProject.solution || selectedProject.outcome) && (
+              <div className="space-y-3">
+                {selectedProject.clientGoal && (
+                  <div className="neu-raised-sm rounded-[20px] p-4.5 border border-[var(--hairline)]">
+                    <div className="flex items-center gap-2 font-mono text-[10.5px] font-semibold uppercase tracking-[0.15em] text-[var(--accent-violet)]">
+                      <Target className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>The Goal</span>
+                    </div>
+                    <p className="mt-2 text-sm leading-relaxed text-[var(--ink-secondary)]">
+                      {selectedProject.clientGoal}
+                    </p>
+                  </div>
+                )}
+
+                {selectedProject.solution && (
+                  <div className="neu-raised-sm rounded-[20px] p-4.5 border border-[var(--hairline)]">
+                    <div className="flex items-center gap-2 font-mono text-[10.5px] font-semibold uppercase tracking-[0.15em] text-[var(--accent-orange)]">
+                      <Layers className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>What Was Built</span>
+                    </div>
+                    <p className="mt-2 text-sm leading-relaxed text-[var(--ink-secondary)]">
+                      {selectedProject.solution}
+                    </p>
+                  </div>
+                )}
+
+                {selectedProject.outcome && (
+                  <div className="rounded-[20px] border border-emerald-500/25 bg-emerald-500/[0.06] dark:bg-emerald-400/[0.07] p-4.5">
+                    <div className="flex items-center gap-2 font-mono text-[10.5px] font-semibold uppercase tracking-[0.15em] text-emerald-700 dark:text-emerald-300">
+                      <TrendingUp className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Value Delivered</span>
+                    </div>
+                    <p className="mt-2 text-sm font-medium leading-relaxed text-[var(--ink-primary)]">
+                      {selectedProject.outcome}
+                    </p>
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* Sculpted Key Features Card */}
             <div className="rounded-[22px] neu-inset-sm p-5">
               <h4 className="font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-[var(--ink-muted)]">
@@ -330,6 +376,25 @@ export const PortfolioModals: React.FC<PortfolioModalsProps> = ({
                 ))}
               </ul>
             </div>
+
+            {/* Deliverables Row */}
+            {selectedProject.deliverables && selectedProject.deliverables.length > 0 && (
+              <div>
+                <h4 className="font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-[var(--ink-muted)]">
+                  Deliverables
+                </h4>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {selectedProject.deliverables.map((item) => (
+                    <span
+                      key={item}
+                      className="rounded-full neu-inset-sm px-3.5 py-1.5 text-xs font-semibold text-[var(--ink-primary)]"
+                    >
+                      {item}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {/* Real Brand Logo Stack Grid */}
             <div>
@@ -362,6 +427,34 @@ export const PortfolioModals: React.FC<PortfolioModalsProps> = ({
                 <span>{selectedProject.note}</span>
               </div>
             )}
+
+            {/* Prospective Client Conversion Prompt */}
+            <div className="flex flex-col gap-3 rounded-[22px] border border-[var(--hairline)] bg-gradient-to-br from-[#5B21B6]/[0.07] via-transparent to-[#EA580C]/[0.08] p-5 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <p className="font-display text-sm sm:text-[15px] font-bold text-[var(--ink-primary)]">
+                  Want something like this for your brand?
+                </p>
+                <p className="mt-0.5 text-xs text-[var(--ink-muted)]">
+                  Let&apos;s discuss scope, timeline, and a tailored build plan.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  playPop();
+                  onCloseProject();
+                  window.setTimeout(() => {
+                    document
+                      .getElementById('contact')
+                      ?.scrollIntoView({ behavior: 'smooth' });
+                  }, 180);
+                }}
+                className="neu-raised-sm neu-raised-hover inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold text-[var(--accent-orange)] hover:text-[var(--accent-violet)]"
+              >
+                <span>Start a Project</span>
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </div>
           </div>
         </DrawerShell>
       )}

@@ -14,7 +14,7 @@ import { MagneticWrap } from './MagneticWrap';
 import { LiquidButton } from './LiquidButton';
 import { playPop, playPress, playTick } from '../utils/sound';
 
-const HERO_FULLBLEED_IMG = '/src/assets/images/hero_fullbleed_3d_1798628492151.jpg';
+import heroFullbleedImg from '../assets/images/opt/hero_fullbleed.webp';
 
 interface HeroProps {
   theme: 'light' | 'dark';
@@ -38,11 +38,15 @@ export const Hero: React.FC<HeroProps> = ({
       id="top"
       className="relative overflow-hidden bg-[#F5F4FB] dark:bg-[#120D24] pt-5 pb-16 sm:pt-7 sm:pb-24 lg:pb-28 scroll-mt-20"
     >
-      {/* Subtle ambient atmospheric warmth behind the 3D artwork */}
+      {/* Subtle atmospheric ambient depth blooms behind the 3D artwork */}
       <div
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(48%_60%_at_76%_46%,rgba(249,115,22,0.09),transparent_65%),radial-gradient(44%_56%_at_64%_32%,rgba(124,58,237,0.10),transparent_68%)] dark:bg-[radial-gradient(48%_60%_at_76%_46%,rgba(249,115,22,0.14),transparent_65%),radial-gradient(48%_58%_at_68%_36%,rgba(124,58,237,0.22),transparent_70%)]"
+        className="pointer-events-none absolute inset-0 overflow-hidden"
         aria-hidden="true"
-      />
+      >
+        <div className="absolute -right-24 top-8 h-[420px] w-[420px] rounded-full bg-[#F97316]/[0.11] dark:bg-[#F97316]/[0.14] blur-[96px]" />
+        <div className="absolute right-[18%] -top-16 h-[380px] w-[380px] rounded-full bg-[#7C3AED]/[0.12] dark:bg-[#7C3AED]/[0.24] blur-[104px]" />
+        <div className="absolute -left-20 top-1/3 h-[280px] w-[280px] rounded-full bg-[#5B21B6]/[0.06] dark:bg-[#5B21B6]/[0.16] blur-[90px]" />
+      </div>
 
       {/* Main Content Container */}
       <div className="relative z-10 mx-auto max-w-[1220px] px-6">
@@ -232,11 +236,12 @@ export const Hero: React.FC<HeroProps> = ({
               transition={{ duration: 0.72, delay: 0.12, ease: EASE_OUT_EXPO }}
               className="mx-auto w-full max-w-[560px] lg:max-w-[580px] xl:max-w-[610px] lg:ml-auto lg:mr-0 rounded-[28px] neu-raised p-2 lg:rounded-none lg:bg-transparent lg:shadow-none lg:p-0 dark:lg:rounded-[32px] dark:lg:bg-[#1a1332] dark:lg:p-2 dark:lg:shadow-[-6px_-6px_18px_rgba(96,76,172,0.22),10px_14px_34px_rgba(3,1,12,0.72)]"
             >
-              <div className="relative w-full aspect-[1.06/1] overflow-hidden rounded-[22px] lg:rounded-none dark:lg:rounded-[26px] lg:[mask-image:linear-gradient(90deg,transparent_0%,black_12%,black_100%)] lg:[-webkit-mask-image:linear-gradient(90deg,transparent_0%,black_12%,black_100%)] dark:lg:[mask-image:none] dark:lg:[-webkit-mask-image:none]">
+              <div className="relative w-full aspect-[1.06/1] overflow-hidden rounded-[22px] lg:rounded-none dark:lg:rounded-[26px] lg:[mask-image:linear-gradient(90deg,transparent_0%,black_18%,black_100%)] lg:[-webkit-mask-image:linear-gradient(90deg,transparent_0%,black_18%,black_100%)] dark:lg:[mask-image:none] dark:lg:[-webkit-mask-image:none]">
                 <img
-                  src={HERO_FULLBLEED_IMG}
+                  src={heroFullbleedImg}
                   alt="3D studio illustration of PraiseTechzw software engineering workstation featuring laptop, code and AI tiles, cloud, mobile, plant, amber cubes, and headphones"
-                  referrerPolicy="no-referrer"
+                  fetchPriority="high"
+                  decoding="sync"
                   onError={() => setImgFailed(true)}
                   className="pointer-events-none absolute right-0 top-1/2 -translate-y-1/2 w-[178%] max-w-none h-auto select-none dark:brightness-[0.98]"
                 />

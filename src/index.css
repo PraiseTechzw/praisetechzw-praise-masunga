@@ -334,10 +334,10 @@
 
 @keyframes liquid-idle-bob {
   0%, 100% {
-    transform: translateY(91%) rotate(-0.7deg);
+    transform: translateY(3px) rotate(-0.6deg);
   }
   50% {
-    transform: translateY(87%) rotate(0.7deg);
+    transform: translateY(-2px) rotate(0.6deg);
   }
 }
 
@@ -347,10 +347,10 @@
     opacity: 0;
   }
   25% {
-    opacity: 0.72;
+    opacity: 0.68;
   }
   85% {
-    opacity: 0.42;
+    opacity: 0.38;
   }
   100% {
     transform: translateY(-48px) scale(1.1);
@@ -363,10 +363,10 @@
   overflow: hidden;
   isolation: isolate;
   transition:
-    transform 190ms cubic-bezier(0.16, 1, 0.3, 1),
-    box-shadow 300ms cubic-bezier(0.16, 1, 0.3, 1),
-    border-color 280ms ease,
-    color 260ms ease 80ms;
+    transform 320ms cubic-bezier(0.22, 0.61, 0.36, 1),
+    box-shadow 700ms cubic-bezier(0.22, 0.61, 0.36, 1),
+    border-color 620ms ease,
+    color 650ms ease 240ms;
 }
 
 .liquid-btn:hover {
@@ -374,7 +374,7 @@
 }
 
 .liquid-btn:active {
-  transform: translateY(1px) scale(0.97);
+  transform: translateY(1px) scale(0.975);
 }
 
 /* Resting golden-ring capsule — light canvas */
@@ -384,7 +384,7 @@
   background: linear-gradient(160deg, #ffffff 0%, #f5f3fb 100%);
   color: #1c1436;
   border: 1.5px solid rgba(245, 158, 11, 0.88);
-  animation: liquid-ring-breathe 3.6s ease-in-out infinite;
+  animation: liquid-ring-breathe 4.2s ease-in-out infinite;
 }
 
 .dark .liquid-btn-gold-auto {
@@ -393,7 +393,7 @@
   background: linear-gradient(155deg, rgba(34, 25, 68, 0.96) 0%, rgba(19, 13, 40, 0.98) 100%);
   color: #fff8e7;
   border: 1.5px solid rgba(251, 191, 36, 0.82);
-  animation: liquid-ring-breathe 3.6s ease-in-out infinite;
+  animation: liquid-ring-breathe 4.2s ease-in-out infinite;
 }
 
 /* Resting golden-ring capsule — dark royal-indigo band */
@@ -403,7 +403,7 @@
   background: linear-gradient(155deg, rgba(34, 25, 68, 0.96) 0%, rgba(19, 13, 40, 0.98) 100%);
   color: #fff8e7;
   border: 1.5px solid rgba(251, 191, 36, 0.84);
-  animation: liquid-ring-breathe 3.6s ease-in-out infinite;
+  animation: liquid-ring-breathe 4.2s ease-in-out infinite;
 }
 
 .liquid-btn-gold-auto:hover,
@@ -462,32 +462,42 @@
     inset 0 1px 1px rgba(255, 255, 255, 0.32);
 }
 
-/* Rising liquid water container inside button */
+/* Rising liquid water container inside button — never collides with idle animation */
 .liquid-fill {
   position: absolute;
   left: -8%;
   right: -8%;
   bottom: -8px;
-  height: 145%;
+  height: 150%;
   pointer-events: none;
   z-index: 0;
   transform: translateY(108%);
-  transition: transform 740ms cubic-bezier(0.22, 1.18, 0.36, 1);
+  transition: transform 1150ms cubic-bezier(0.32, 0.04, 0.28, 1);
   will-change: transform;
 }
 
-/* Calm low-tide idle wave ripple visible cleanly along the bottom rim of golden buttons */
-.liquid-btn-gold-auto .liquid-fill,
-.liquid-btn-gold-band .liquid-fill {
-  transform: translateY(89%);
-  animation: liquid-idle-bob 3.6s ease-in-out infinite;
+.liquid-idle-layer {
+  position: absolute;
+  inset: 0;
+  will-change: transform;
 }
 
-/* Hover / focus surges the liquid smoothly up to fill 100% of the pill */
+/* Calm low-tide idle wave ripple isolated on inner layer */
+.liquid-btn-gold-auto .liquid-fill,
+.liquid-btn-gold-band .liquid-fill {
+  transform: translateY(88%);
+}
+
+.liquid-btn-gold-auto .liquid-idle-layer,
+.liquid-btn-gold-band .liquid-idle-layer {
+  animation: liquid-idle-bob 4.2s ease-in-out infinite;
+}
+
+/* Hover / focus raises the liquid smoothly and unhurriedly to fill 100% of the pill */
 .liquid-btn:hover .liquid-fill,
 .liquid-btn:focus-visible .liquid-fill {
-  animation: none;
-  transform: translateY(-2%);
+  transform: translateY(-3%);
+  transition: transform 1650ms cubic-bezier(0.22, 0.61, 0.36, 1);
 }
 
 /* Subtle glass rim highlight on top edge of capsule */
@@ -504,7 +514,7 @@
     rgba(255, 255, 255, 0) 100%
   );
   opacity: 0.55;
-  transition: opacity 260ms ease;
+  transition: opacity 550ms ease;
 }
 
 .liquid-btn:hover .liquid-glass-sheen {
@@ -521,13 +531,13 @@
 }
 
 .liquid-wave-track-a {
-  animation: liquid-wave-drift-a 2.3s linear infinite;
+  animation: liquid-wave-drift-a 3.2s linear infinite;
 }
 
 .liquid-wave-track-b {
   top: -13px;
   opacity: 0.78;
-  animation: liquid-wave-drift-b 3.4s linear infinite;
+  animation: liquid-wave-drift-b 4.6s linear infinite;
 }
 
 .liquid-body-gold {
@@ -560,7 +570,7 @@
   position: absolute;
   bottom: 10px;
   border-radius: 9999px;
-  background: rgba(255, 255, 255, 0.65);
+  background: rgba(255, 255, 255, 0.62);
   opacity: 0;
   pointer-events: none;
   z-index: 1;
@@ -568,13 +578,13 @@
 
 .liquid-btn:hover .liquid-bubble,
 .liquid-btn:focus-visible .liquid-bubble {
-  animation: liquid-bubble-rise 1.45s ease-in infinite;
+  animation: liquid-bubble-rise 2.1s ease-in infinite;
 }
 
 .liquid-btn-gold-auto .liquid-accent-icon,
 .liquid-btn-gold-band .liquid-accent-icon {
   color: #f59e0b;
-  transition: color 240ms ease 80ms, transform 200ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: color 620ms ease 220ms, transform 320ms cubic-bezier(0.22, 0.61, 0.36, 1);
 }
 
 .liquid-btn-gold-auto:hover .liquid-accent-icon,
@@ -586,13 +596,13 @@
 
 .liquid-btn-violet-auto .liquid-accent-icon {
   color: #6d28d9;
-  transition: color 240ms ease 80ms, transform 200ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: color 620ms ease 220ms, transform 320ms cubic-bezier(0.22, 0.61, 0.36, 1);
 }
 
 .dark .liquid-btn-violet-auto .liquid-accent-icon,
 .liquid-btn-violet-band .liquid-accent-icon {
   color: #c4b5fd;
-  transition: color 240ms ease 80ms, transform 200ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: color 620ms ease 220ms, transform 320ms cubic-bezier(0.22, 0.61, 0.36, 1);
 }
 
 .liquid-btn-violet-auto:hover .liquid-accent-icon,

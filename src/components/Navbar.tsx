@@ -76,8 +76,8 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenCV }) => {
     <header
       className={`sticky top-0 z-40 w-full transition-all duration-300 ${
         scrolled
-          ? 'bg-[#F5F4FB]/90 dark:bg-[#120D24]/90 backdrop-blur-xl shadow-[0_8px_30px_rgba(20,16,44,0.08)] dark:shadow-[0_12px_34px_rgba(2,1,10,0.52)]'
-          : 'bg-[#F5F4FB]/82 dark:bg-[#120D24]/82 backdrop-blur-sm'
+          ? 'bg-[#F5F4FB]/76 dark:bg-[#120D24]/74 backdrop-blur-2xl backdrop-saturate-150 shadow-[0_10px_36px_rgba(20,16,44,0.09)] dark:shadow-[0_14px_40px_rgba(2,1,10,0.58)]'
+          : 'bg-[#F5F4FB]/68 dark:bg-[#120D24]/64 backdrop-blur-xl backdrop-saturate-150'
       }`}
     >
       <div className="mx-auto flex max-w-[1220px] items-center justify-between gap-4 sm:gap-8 px-6 py-3 sm:py-3.5">
@@ -200,7 +200,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenCV }) => {
             transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
             className="md:hidden px-4 pb-4 pt-1"
           >
-            <div className="neu-raised rounded-[24px] border border-white/50 dark:border-white/10 p-3 backdrop-blur-xl">
+            <div className="neu-raised rounded-[24px] border border-white/60 dark:border-white/12 bg-[#F5F4FB]/84 dark:bg-[#1A1332]/84 p-3 backdrop-blur-2xl backdrop-saturate-150">
               <nav className="flex flex-col gap-1" aria-label="Mobile navigation">
                 {NAV_LINKS.map((link) => {
                   const isActive = activeId === link.id;
