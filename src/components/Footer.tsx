@@ -9,11 +9,13 @@ import {
   MapPin,
   ShieldCheck,
   Cookie,
+  MessageSquarePlus,
 } from 'lucide-react';
 import { BrandMark } from './BrandMark';
 import { MagneticWrap } from './MagneticWrap';
 import { LiquidButton } from './LiquidButton';
 import { SocialIcon } from './SocialIcons';
+import { PWAInstallButton } from './PWAInstallButton';
 import { SOCIAL_LINKS } from '../data/portfolio';
 import { LEGAL_DOCUMENTS, LegalPageSlug } from '../data/legal';
 import { playChime, playPop, playPress, playTick } from '../utils/sound';
@@ -26,6 +28,7 @@ interface FooterProps {
   onOpenAdmin?: () => void;
   onOpenLegal?: (slug: LegalPageSlug) => void;
   onOpenConsent?: () => void;
+  onOpenFeedback?: () => void;
   contactEmail?: string;
 }
 
@@ -35,6 +38,7 @@ export const Footer: React.FC<FooterProps> = ({
   onOpenAdmin,
   onOpenLegal,
   onOpenConsent,
+  onOpenFeedback,
   contactEmail = DEFAULT_CONTACT_EMAIL,
 }) => {
   const [copied, setCopied] = useState(false);
@@ -330,19 +334,35 @@ export const Footer: React.FC<FooterProps> = ({
               ))}
             </nav>
 
-            {onOpenConsent && (
-              <button
-                type="button"
-                onClick={() => {
-                  playTick();
-                  onOpenConsent();
-                }}
-                className="inline-flex self-center sm:self-auto items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 text-[11px] font-semibold text-[#C7C2E2] hover:border-orange-400/45 hover:text-white transition-colors shrink-0"
-              >
-                <Cookie className="h-3.5 w-3.5 text-[#FB923C]" aria-hidden="true" />
-                <span>Cookie Preferences</span>
-              </button>
-            )}
+            <div className="flex flex-wrap items-center justify-center sm:justify-end gap-2 shrink-0">
+              <PWAInstallButton variant="footer" />
+              {onOpenFeedback && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    playTick();
+                    onOpenFeedback();
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 text-[11px] font-semibold text-[#C7C2E2] hover:border-violet-400/50 hover:text-white transition-colors shrink-0"
+                >
+                  <MessageSquarePlus className="h-3.5 w-3.5 text-[#A78BFA]" aria-hidden="true" />
+                  <span>Feedback</span>
+                </button>
+              )}
+              {onOpenConsent && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    playTick();
+                    onOpenConsent();
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 text-[11px] font-semibold text-[#C7C2E2] hover:border-orange-400/45 hover:text-white transition-colors shrink-0"
+                >
+                  <Cookie className="h-3.5 w-3.5 text-[#FB923C]" aria-hidden="true" />
+                  <span>Cookie Preferences</span>
+                </button>
+              )}
+            </div>
           </div>
         )}
       </div>

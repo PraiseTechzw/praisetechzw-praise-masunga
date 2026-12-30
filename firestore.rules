@@ -189,9 +189,57 @@ service cloud.firestore {
           || data.kind == 'settings'
           || data.kind == 'seo'
           || data.kind == 'cv'
+          || data.kind == 'feedback'
         )
         && isValidString(data.actorEmail, 0, 160)
         && data.createdAt is timestamp;
+    }
+
+    function isValidUserFeedback(data) {
+      return data.keys().hasAll([
+          'category',
+          'sentiment',
+          'message',
+          'contactEmail',
+          'pageContext',
+          'status',
+          'adminNotes',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'category',
+          'sentiment',
+          'message',
+          'contactEmail',
+          'pageContext',
+          'status',
+          'adminNotes',
+          'createdAt',
+          'updatedAt'
+        ])
+        && (
+          data.category == 'bug'
+          || data.category == 'idea'
+          || data.category == 'compliment'
+          || data.category == 'accessibility'
+          || data.category == 'other'
+        )
+        && data.sentiment is int
+        && data.sentiment >= 1
+        && data.sentiment <= 5
+        && isValidString(data.message, 3, 1000)
+        && (data.contactEmail == '' || isValidEmail(data.contactEmail))
+        && isValidString(data.pageContext, 0, 120)
+        && (
+          data.status == 'new'
+          || data.status == 'reviewed'
+          || data.status == 'resolved'
+          || data.status == 'archived'
+        )
+        && isValidString(data.adminNotes, 0, 1000)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
     }
 
     function isValidTrafficEvent(data) {
@@ -436,6 +484,33 @@ service cloud.firestore {
         && incoming().createdAt == request.time;
       allow update: if false;
       allow delete: if isValidId(logId) && isAdmin();
+    }
+
+    // User feedback — public create with safe defaults; PII/email & triage strictly admin-only
+    match /userFeedback/{feedbackId} {
+      allow get: if isValidId(feedbackId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(feedbackId)
+        && isValidUserFeedback(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() || (
+            incoming().status == 'new'
+            && incoming().adminNotes == ''
+          )
+        );
+      allow update: if isValidId(feedbackId)
+        && isValidUserFeedback(incoming())
+        && isAdmin()
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'status',
+          'adminNotes',
+          'updatedAt'
+        ]);
+      allow delete: if isValidId(feedbackId) && isAdmin();
     }
   }
 }

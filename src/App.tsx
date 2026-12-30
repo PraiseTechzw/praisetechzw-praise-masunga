@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { MotionConfig } from 'framer-motion';
+import { registerSW } from 'virtual:pwa-register';
 import { Navbar } from './components/Navbar';
 import { Hero } from './components/Hero';
 import { ProjectsSection } from './components/ProjectsSection';
@@ -9,6 +10,9 @@ import { StartProjectModal } from './components/StartProjectModal';
 import { AdminDashboard } from './components/AdminDashboard';
 import { LegalCenter } from './components/LegalCenter';
 import { ConsentManager } from './components/ConsentManager';
+import { ToastProvider, useToast } from './components/FeedbackToast';
+import { OfflineBanner } from './components/OfflineBanner';
+import { UserFeedbackModal } from './components/UserFeedbackModal';
 import { FirebaseProvider } from './contexts/FirebaseContext';
 import { ProjectItem, ResearchNote } from './data/portfolio';
 import { CvConfig, DEFAULT_CV_CONFIG } from './data/cv';
@@ -20,6 +24,7 @@ import {
   fetchCvConfig,
   fetchPublishedProjectsPublic,
   fetchSiteSettings,
+  flushOfflineOutbox,
 } from './lib/adminData';
 import {
   setAnalyticsConsent,
@@ -28,6 +33,7 @@ import {
   trackSessionPageView,
 } from './lib/analytics';
 import { CONSENT_EVENT_NAME, ConsentPreferences, hasAnalyticsConsent } from './lib/consent';
+import { getOfflineQueue } from './lib/offlineCache';
 import { setSoundEnabled } from './utils/sound';
 import { startAnimatedFavicon } from './utils/favicon';
 
@@ -89,7 +95,10 @@ function managedToProjectItem(record: ManagedProjectRecord): ProjectItem {
 const THEME_STORAGE_KEY = 'praisetechzw-theme';
 const SOUND_STORAGE_KEY = 'praisetechzw-sound';
 
-export default function App() {
+function AppShell() {
+  const { showToast } = useToast();
+  const flushingRef = useRef(false);
+
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     if (typeof window === 'undefined') return 'light';
     const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
@@ -107,6 +116,8 @@ export default function App() {
   const [cvOpen, setCvOpen] = useState(false);
   const [startProjectOpen, setStartProjectOpen] = useState(false);
   const [startProjectRef, setStartProjectRef] = useState<string | null>(null);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [syncingCount, setSyncingCount] = useState(0);
   const [adminOpen, setAdminOpen] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
     return window.location.hash === '#admin';
@@ -119,6 +130,32 @@ export default function App() {
   const [siteSettings, setSiteSettings] = useState<SiteSettings>(DEFAULT_SITE_SETTINGS);
   const [cloudProjects, setCloudProjects] = useState<ProjectItem[]>([]);
   const [cvConfig, setCvConfig] = useState<CvConfig>(DEFAULT_CV_CONFIG);
+
+  const syncOfflineQueue = useCallback(async () => {
+    if (flushingRef.current) return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+    const pending = getOfflineQueue().length;
+    if (pending === 0) return;
+
+    flushingRef.current = true;
+    setSyncingCount(pending);
+    try {
+      const { synced, remaining } = await flushOfflineOutbox();
+      if (synced > 0) {
+        showToast({
+          title: `Synced ${synced} queued item${synced === 1 ? '' : 's'}`,
+          description:
+            remaining > 0
+              ? `${remaining} item${remaining === 1 ? '' : 's'} will retry when the connection stabilizes.`
+              : 'Your offline submissions are now saved online.',
+          tone: 'success',
+        });
+      }
+    } finally {
+      setSyncingCount(0);
+      flushingRef.current = false;
+    }
+  }, [showToast]);
 
   const openStartProject = (reference?: string) => {
     setStartProjectRef(reference ?? null);
@@ -199,6 +236,45 @@ export default function App() {
   useEffect(() => {
     return startAnimatedFavicon();
   }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return;
+    try {
+      registerSW({
+        immediate: true,
+        onOfflineReady() {
+          showToast({
+            title: 'Ready for offline use',
+            description: 'Pages and assets are cached for browsing without a connection.',
+            tone: 'success',
+          });
+        },
+        onNeedRefresh() {
+          showToast({
+            title: 'Update available',
+            description: 'Refreshing will load the latest cached version of the site.',
+            tone: 'info',
+          });
+        },
+        onRegisterError() {
+          // Silently ignore SW registration errors in restricted iframe environments.
+        },
+      });
+    } catch {
+      // Ignore if service workers are blocked in the current browsing context.
+    }
+  }, [showToast]);
+
+  useEffect(() => {
+    void syncOfflineQueue();
+    const handleOnline = () => {
+      void syncOfflineQueue();
+    };
+    window.addEventListener('online', handleOnline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+    };
+  }, [syncOfflineQueue]);
 
   useEffect(() => {
     let active = true;
@@ -284,7 +360,7 @@ export default function App() {
           />
         ) : (
         <div className="min-h-screen bg-[var(--band-bg)] text-[var(--ink-primary)]">
-          <Navbar onOpenCV={handleOpenCV} />
+          <Navbar onOpenCV={handleOpenCV} onOpenFeedback={() => setFeedbackOpen(true)} />
 
         <main>
           <Hero
@@ -312,6 +388,7 @@ export default function App() {
           onOpenAdmin={openAdmin}
           onOpenLegal={openLegal}
           onOpenConsent={() => setConsentModalOpen(true)}
+          onOpenFeedback={() => setFeedbackOpen(true)}
           contactEmail={siteSettings.contactEmail}
         />
 
@@ -333,9 +410,47 @@ export default function App() {
           open={startProjectOpen}
           referenceProject={startProjectRef}
           onClose={() => setStartProjectOpen(false)}
+          onBriefSaved={({ briefCode, queuedOffline }) => {
+            showToast(
+              queuedOffline
+                ? {
+                    title: 'Brief saved offline',
+                    description: `Reference ${briefCode} is queued and will sync automatically when you reconnect.`,
+                    tone: 'warning',
+                  }
+                : {
+                    title: 'Project brief sent',
+                    description: `Reference ${briefCode} is saved and ready for review.`,
+                    tone: 'success',
+                  }
+            );
+          }}
         />
         </div>
         )}
+
+        <UserFeedbackModal
+          open={feedbackOpen}
+          onClose={() => setFeedbackOpen(false)}
+          onOpenLegal={openLegal}
+          onSubmitted={({ queuedOffline }) => {
+            showToast(
+              queuedOffline
+                ? {
+                    title: 'Feedback saved offline',
+                    description: 'It will sync automatically once your connection returns.',
+                    tone: 'warning',
+                  }
+                : {
+                    title: 'Thanks for your feedback!',
+                    description: 'Your note was delivered to the admin dashboard.',
+                    tone: 'success',
+                  }
+            );
+          }}
+        />
+
+        <OfflineBanner syncingCount={syncingCount} />
 
         {!adminOpen && (
           <ConsentManager
@@ -348,5 +463,13 @@ export default function App() {
         )}
       </MotionConfig>
     </FirebaseProvider>
+  );
+}
+
+export default function App() {
+  return (
+    <ToastProvider>
+      <AppShell />
+    </ToastProvider>
   );
 }

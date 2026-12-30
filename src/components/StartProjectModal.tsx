@@ -25,6 +25,7 @@ import { LiquidButton } from './LiquidButton';
 import { Tooltip } from './Tooltip';
 import { playChime, playClose, playHover, playOpen, playPop, playPress, playTick } from '../utils/sound';
 import { submitProjectBriefToFirestore } from '../lib/adminData';
+import { enqueueOfflineItem } from '../lib/offlineCache';
 import { trackEvent } from '../lib/analytics';
 
 const CONTACT_EMAIL = 'praisetechzw@gmail.com';
@@ -50,6 +51,7 @@ interface StartProjectModalProps {
   open: boolean;
   referenceProject?: string | null;
   onClose: () => void;
+  onBriefSaved?: (info: { briefCode: string; queuedOffline: boolean }) => void;
 }
 
 const PROJECT_TYPES = [
@@ -162,6 +164,7 @@ export const StartProjectModal: React.FC<StartProjectModalProps> = ({
   open,
   referenceProject,
   onClose,
+  onBriefSaved,
 }) => {
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [viewMode, setViewMode] = useState<'form' | 'submitted' | 'history'>('form');
@@ -280,8 +283,7 @@ export const StartProjectModal: React.FC<StartProjectModalProps> = ({
     } catch {
       // Ignore storage quota issues
     }
-    // Persist directly to Firestore so the Admin Dashboard receives it immediately
-    submitProjectBriefToFirestore({
+    const briefPayload = {
       briefCode: brief.id,
       projectType: brief.projectType,
       features: brief.features,
@@ -294,9 +296,21 @@ export const StartProjectModal: React.FC<StartProjectModalProps> = ({
       organization: brief.organization,
       phone: brief.phone,
       contactMethod: brief.contactMethod,
-    }).catch(() => {
-      // Local receipt remains saved even if offline
-    });
+    };
+    // Persist directly to Firestore, or queue offline for automatic sync when reconnected
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      enqueueOfflineItem({ kind: 'brief', payload: briefPayload });
+      onBriefSaved?.({ briefCode: brief.id, queuedOffline: true });
+    } else {
+      submitProjectBriefToFirestore(briefPayload)
+        .then(() => {
+          onBriefSaved?.({ briefCode: brief.id, queuedOffline: false });
+        })
+        .catch(() => {
+          enqueueOfflineItem({ kind: 'brief', payload: briefPayload });
+          onBriefSaved?.({ briefCode: brief.id, queuedOffline: true });
+        });
+    }
     void trackEvent('brief_submit', brief.projectType);
     playChime();
     setViewMode('submitted');

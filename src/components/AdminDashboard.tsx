@@ -29,6 +29,8 @@ import {
   Check,
   ExternalLink,
   FileText,
+  MessageSquare,
+  WifiOff,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -47,11 +49,15 @@ import {
   BriefStatus,
   CloudProjectBrief,
   DEFAULT_SITE_SETTINGS,
+  FeedbackCategory,
+  FeedbackStatus,
   ManagedProjectRecord,
   SiteSettings,
   TrafficEventRecord,
   UpsertProjectInput,
+  UserFeedbackRecord,
   deleteBriefRecord,
+  deleteFeedbackRecord,
   deleteManagedProject,
   fetchActivityLogs,
   fetchBriefs,
@@ -59,24 +65,40 @@ import {
   fetchManagedProjects,
   fetchSiteSettings,
   fetchTrafficEvents,
+  fetchUserFeedback,
   logAdminActivity,
   saveCvConfig,
   saveManagedProject,
   saveSiteSettings,
   submitProjectBriefToFirestore,
   updateBriefAdminFields,
+  updateFeedbackAdminFields,
 } from '../lib/adminData';
 import { CvConfig, DEFAULT_CV_CONFIG } from '../data/cv';
 import { GitHubRepo, GitHubSnapshot, fetchGitHubSnapshot } from '../lib/github';
+import { formatCacheAge, readCache } from '../lib/offlineCache';
+import { useOnlineStatus } from '../hooks/useOnlineStatus';
+import { useToast } from './FeedbackToast';
+import { PWAInstallButton } from './PWAInstallButton';
 import { TrafficPanel } from './admin/TrafficPanel';
 import { GitHubPanel } from './admin/GitHubPanel';
 import { SeoSettingsPanel } from './admin/SeoSettingsPanel';
 import { CvEditorPanel } from './admin/CvEditorPanel';
+import { FeedbackPanel } from './admin/FeedbackPanel';
 import { AdminAuthGate, AdminAuthLoading } from './admin/AdminAuthGate';
 import { BrandMark } from './BrandMark';
 import { playChime, playClose, playOpen, playPop, playPress, playTick } from '../utils/sound';
 
-type AdminTab = 'overview' | 'traffic' | 'briefs' | 'portfolio' | 'cv' | 'github' | 'seo' | 'activity';
+type AdminTab =
+  | 'overview'
+  | 'traffic'
+  | 'briefs'
+  | 'feedback'
+  | 'portfolio'
+  | 'cv'
+  | 'github'
+  | 'seo'
+  | 'activity';
 type TimeRange = '12m' | '30d' | '7d';
 
 const LOCAL_BRIEFS_KEY = 'praisetechzw-project-briefs';
@@ -160,6 +182,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
   const [showSearchBar, setShowSearchBar] = useState(false);
 
   const [briefs, setBriefs] = useState<CloudProjectBrief[]>([]);
+  const [feedbackItems, setFeedbackItems] = useState<UserFeedbackRecord[]>([]);
   const [managedProjects, setManagedProjects] = useState<ManagedProjectRecord[]>([]);
   const [logs, setLogs] = useState<ActivityLogRecord[]>([]);
   const [trafficEvents, setTrafficEvents] = useState<TrafficEventRecord[]>([]);
@@ -167,6 +190,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
   const [savingSettings, setSavingSettings] = useState(false);
   const [cvConfig, setCvConfig] = useState<CvConfig>(DEFAULT_CV_CONFIG);
   const [savingCv, setSavingCv] = useState(false);
+  const { isOnline } = useOnlineStatus();
+  const { showToast } = useToast();
+  const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(
+    () => readCache('admin:briefs')?.savedAtMs ?? null
+  );
 
   // Live GitHub state
   const [ghSnapshot, setGhSnapshot] = useState<GitHubSnapshot | null>(null);
@@ -175,7 +203,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
 
   const [loading, setLoading] = useState(false);
   const [syncingLocal, setSyncingLocal] = useState(false);
-  const [toast, setToast] = useState<string | null>(null);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [copiedEmail, setCopiedEmail] = useState(false);
 
@@ -208,10 +235,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
   const [stackInput, setStackInput] = useState('React, TypeScript');
   const [savingProject, setSavingProject] = useState(false);
 
-  const showToast = useCallback((msg: string) => {
-    setToast(msg);
-    window.setTimeout(() => setToast(null), 3000);
-  }, []);
+  const notify = useCallback(
+    (msg: string, tone: 'success' | 'info' | 'warning' | 'error' = 'success') => {
+      showToast({ title: msg, tone });
+    },
+    [showToast]
+  );
 
   const loadGitHub = useCallback(async (overrideUser?: string, force = false) => {
     const target = (overrideUser ?? siteSettings.githubUsername ?? 'PraiseTechzw').trim();
@@ -233,8 +262,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
     setLoading(true);
     setErrorBanner(null);
     try {
-      const [b, p, l, t, s, cv] = await Promise.all([
+      const [b, fb, p, l, t, s, cv] = await Promise.all([
         fetchBriefs(),
+        fetchUserFeedback(),
         fetchManagedProjects(),
         fetchActivityLogs(),
         fetchTrafficEvents(),
@@ -242,11 +272,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
         fetchCvConfig(),
       ]);
       setBriefs(b);
+      setFeedbackItems(fb);
       setManagedProjects(p);
       setLogs(l);
       setTrafficEvents(t);
       setSiteSettings(s);
       setCvConfig(cv);
+      setLastSyncedAt(readCache('admin:briefs')?.savedAtMs ?? Date.now());
       void loadGitHub(s.githubUsername, false);
     } catch (err) {
       setErrorBanner(
@@ -256,6 +288,50 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
       setLoading(false);
     }
   }, [isAdmin, loadGitHub]);
+
+  const handleUpdateFeedback = useCallback(
+    async (
+      id: string,
+      category: FeedbackCategory,
+      patch: { status: FeedbackStatus; adminNotes: string }
+    ) => {
+      try {
+        await updateFeedbackAdminFields(id, category, patch);
+        setFeedbackItems((prev) =>
+          prev.map((item) =>
+            item.id === id
+              ? { ...item, status: patch.status, adminNotes: patch.adminNotes, updatedAtMs: Date.now() }
+              : item
+          )
+        );
+        showToast({ title: 'Feedback updated', description: `Marked as ${patch.status}.`, tone: 'success' });
+      } catch (err) {
+        showToast({
+          title: 'Could not update feedback',
+          description: err instanceof Error ? err.message : 'Try again when back online.',
+          tone: 'error',
+        });
+      }
+    },
+    [showToast]
+  );
+
+  const handleDeleteFeedback = useCallback(
+    async (id: string, category: FeedbackCategory) => {
+      try {
+        await deleteFeedbackRecord(id, category);
+        setFeedbackItems((prev) => prev.filter((item) => item.id !== id));
+        showToast({ title: 'Feedback removed', tone: 'info' });
+      } catch (err) {
+        showToast({
+          title: 'Could not delete feedback',
+          description: err instanceof Error ? err.message : 'Try again when back online.',
+          tone: 'error',
+        });
+      }
+    },
+    [showToast]
+  );
 
   useEffect(() => {
     if (authReady && isAdmin) {
@@ -293,7 +369,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
         adminNotes: draftNotes,
       });
       playChime();
-      showToast(`Updated ${activeBrief.briefCode}`);
+      notify(`Updated ${activeBrief.briefCode}`);
       setActiveBrief(null);
       await loadAll();
     } catch (err) {
@@ -307,7 +383,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
     try {
       await deleteBriefRecord(brief.id, brief.briefCode);
       playTick();
-      showToast(`Deleted ${brief.briefCode}`);
+      notify(`Deleted ${brief.briefCode}`, 'info');
       if (activeBrief?.id === brief.id) setActiveBrief(null);
       await loadAll();
     } catch (err) {
@@ -438,7 +514,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
         .slice(0, 10);
       await saveManagedProject({ ...projForm, stack }, editingProject?.id);
       playChime();
-      showToast(editingProject ? 'Project updated live' : 'Project published live');
+      notify(editingProject ? 'Project updated live' : 'Project published live');
       setProjectModalOpen(false);
       await loadAll();
     } catch (err) {
@@ -452,7 +528,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
     try {
       await deleteManagedProject(project.id, project.name);
       playTick();
-      showToast(`Deleted ${project.name}`);
+      notify(`Deleted ${project.name}`, 'info');
       await loadAll();
     } catch (err) {
       setErrorBanner(err instanceof Error ? err.message : 'Could not delete project.');
@@ -479,7 +555,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
         project.id
       );
       playPop();
-      showToast(project.published ? 'Moved to draft' : 'Published live');
+      notify(project.published ? 'Moved to draft' : 'Published live');
       await loadAll();
     } catch (err) {
       setErrorBanner(err instanceof Error ? err.message : 'Could not update project visibility.');
@@ -492,7 +568,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
       await saveSiteSettings(next);
       setSiteSettings(next);
       playChime();
-      showToast('Live portfolio settings saved');
+      notify('Live portfolio settings saved');
       if (next.githubUsername !== siteSettings.githubUsername) {
         void loadGitHub(next.githubUsername, true);
       }
@@ -510,7 +586,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
       await saveCvConfig(next);
       setCvConfig(next);
       playChime();
-      showToast('Live CV saved to Firestore');
+      notify('Live CV saved to Firestore');
       await loadAll();
     } catch (err) {
       setErrorBanner(err instanceof Error ? err.message : 'Could not save CV.');
@@ -525,7 +601,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
     try {
       const raw = window.localStorage.getItem(LOCAL_BRIEFS_KEY);
       if (!raw) {
-        showToast('No local briefs found to sync.');
+        notify('No local briefs found to sync.', 'info');
         return;
       }
       const parsed = JSON.parse(raw) as Array<{
@@ -563,8 +639,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
         synced += 1;
       }
       playChime();
-      showToast(
-        synced > 0 ? `Synced ${synced} local brief${synced === 1 ? '' : 's'}` : 'All local briefs already synced'
+      notify(
+        synced > 0 ? `Synced ${synced} local brief${synced === 1 ? '' : 's'}` : 'All local briefs already synced',
+        synced > 0 ? 'success' : 'info'
       );
       await loadAll();
     } catch (err) {
@@ -611,7 +688,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
     a.download = `praisetechzw-briefs-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
-    showToast('Exported briefs CSV');
+    notify('Exported briefs CSV');
   };
 
   const copyContactEmail = async () => {
@@ -753,10 +830,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
 
   const displayName = user?.displayName?.split(' ')[0] || 'Praise';
 
-  const navItems: Array<{ id: AdminTab; label: string; Icon: React.FC<{ className?: string }> }> = [
+  const unreadFeedbackCount = useMemo(
+    () => feedbackItems.filter((f) => f.status === 'new').length,
+    [feedbackItems]
+  );
+
+  const navItems: Array<{ id: AdminTab; label: string; Icon: React.FC<{ className?: string }>; badge?: number }> = [
     { id: 'overview', label: 'Overview', Icon: BarChart3 },
     { id: 'traffic', label: 'Traffic', Icon: Eye },
     { id: 'briefs', label: 'Briefs', Icon: Inbox },
+    { id: 'feedback', label: 'Feedback', Icon: MessageSquare, badge: unreadFeedbackCount },
     { id: 'portfolio', label: 'Portfolio', Icon: Layers },
     { id: 'cv', label: 'CV', Icon: FileText },
     { id: 'github', label: 'GitHub', Icon: Github },
@@ -837,6 +920,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
                     )}
                     <item.Icon className="relative z-10 h-3.5 w-3.5" aria-hidden="true" />
                     <span className="relative z-10">{item.label}</span>
+                    {Boolean(item.badge && item.badge > 0) && (
+                      <span className="relative z-10 ml-0.5 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#EA580C] px-1 text-[10px] font-bold text-white tabular-nums">
+                        {item.badge}
+                      </span>
+                    )}
                   </button>
                 );
               })}
@@ -844,6 +932,25 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
           </nav>
 
           <div className="order-2 lg:order-3 flex items-center gap-2 shrink-0">
+            {!isOnline && (
+              <span
+                className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-amber-400/40 bg-amber-500/15 px-3 py-1.5 text-[11px] font-semibold text-amber-200"
+                title={formatCacheAge(lastSyncedAt)}
+              >
+                <WifiOff className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Offline · Cached</span>
+              </span>
+            )}
+            <PWAInstallButton
+              variant="admin"
+              onInstalled={() =>
+                showToast({
+                  title: 'Admin installed',
+                  description: 'PraiseTechzw is now ready for offline home-screen launch.',
+                  tone: 'success',
+                })
+              }
+            />
             <button
               type="button"
               onClick={() => {
@@ -860,9 +967,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
               onClick={() => {
                 playTick();
                 void loadAll();
+                showToast({
+                  title: isOnline ? 'Refreshing live data' : 'Showing cached snapshot',
+                  description: formatCacheAge(lastSyncedAt),
+                  tone: isOnline ? 'info' : 'warning',
+                });
               }}
               aria-label="Refresh dashboard data"
-              title="Refresh data"
+              title={`Refresh data (${formatCacheAge(lastSyncedAt)})`}
               className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[#1C1C24] border border-white/[0.08] text-white/75 hover:text-white transition-colors"
             >
               <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
@@ -941,18 +1053,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
           </div>
         )}
 
-        <AnimatePresence>
-          {toast && (
-            <motion.div
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: 12 }}
-              className="fixed bottom-6 right-6 z-50 rounded-full bg-white text-[#111116] px-4 py-2.5 text-xs font-semibold shadow-2xl"
-            >
-              {toast}
-            </motion.div>
-          )}
-        </AnimatePresence>
+
 
         {/* ═══════════════════════ OVERVIEW ═══════════════════════ */}
         {tab === 'overview' && (
@@ -1724,6 +1825,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
             config={cvConfig}
             onSave={handleSaveCv}
             saving={savingCv}
+          />
+        )}
+
+        {/* ═══════════════════════ USER FEEDBACK ═══════════════════════ */}
+        {tab === 'feedback' && (
+          <FeedbackPanel
+            items={feedbackItems}
+            onUpdate={handleUpdateFeedback}
+            onDelete={handleDeleteFeedback}
+            isOnline={isOnline}
           />
         )}
 

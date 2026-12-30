@@ -1,13 +1,15 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence, useScroll, useSpring } from 'framer-motion';
-import { Download, Menu, X, ArrowUpRight, Home, Briefcase, Layers, Mail } from 'lucide-react';
+import { Download, Menu, X, ArrowUpRight, Home, Briefcase, Layers, Mail, MessageSquarePlus } from 'lucide-react';
 import { BrandMark } from './BrandMark';
 import { MagneticWrap } from './MagneticWrap';
 import { LiquidButton } from './LiquidButton';
+import { PWAInstallButton } from './PWAInstallButton';
 import { playHover, playPress, playTick } from '../utils/sound';
 
 interface NavbarProps {
   onOpenCV: () => void;
+  onOpenFeedback?: () => void;
 }
 
 const NAV_LINKS = [
@@ -45,7 +47,7 @@ const NAV_LINKS = [
   },
 ];
 
-export const Navbar: React.FC<NavbarProps> = ({ onOpenCV }) => {
+export const Navbar: React.FC<NavbarProps> = ({ onOpenCV, onOpenFeedback }) => {
   const [scrolled, setScrolled] = useState(false);
   const [activeId, setActiveId] = useState<string>('top');
   const [hoveredId, setHoveredId] = useState<string | null>(null);
@@ -336,7 +338,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenCV }) => {
                 })}
               </nav>
 
-              <div className="mt-3 border-t border-[var(--hairline)] pt-3 sm:hidden">
+              <div className="mt-3 border-t border-[var(--hairline)] pt-3 space-y-2 sm:hidden">
                 <LiquidButton
                   variant="gold"
                   surface="auto"
@@ -350,6 +352,23 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenCV }) => {
                   <Download className="liquid-accent-icon h-4 w-4" aria-hidden="true" />
                   <span>Download CV</span>
                 </LiquidButton>
+                <div className="flex flex-col gap-2">
+                  <PWAInstallButton variant="drawer" />
+                  {onOpenFeedback && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        playTick();
+                        setMobileOpen(false);
+                        onOpenFeedback();
+                      }}
+                      className="inline-flex w-full items-center justify-center gap-2 rounded-full border border-[var(--hairline)] neu-raised-sm px-4 py-2.5 text-xs font-semibold text-[var(--ink-primary)]"
+                    >
+                      <MessageSquarePlus className="h-3.5 w-3.5 text-[#EA580C]" aria-hidden="true" />
+                      <span>Send Feedback</span>
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
           </motion.div>

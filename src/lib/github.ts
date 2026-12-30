@@ -37,6 +37,7 @@ export interface GitHubSnapshot {
   totalForks: number;
   languages: Array<{ name: string; count: number; pct: number }>;
   fetchedAtMs: number;
+  fromCache?: boolean;
 }
 
 const GITHUB_CACHE_PREFIX = 'praisetechzw-gh-cache:';
@@ -52,13 +53,17 @@ export async function fetchGitHubSnapshot(
   }
 
   const cacheKey = `${GITHUB_CACHE_PREFIX}${username.toLowerCase()}`;
-  if (!forceRefresh && typeof window !== 'undefined') {
+  let staleSnapshot: GitHubSnapshot | null = null;
+  if (typeof window !== 'undefined') {
     try {
       const cached = window.localStorage.getItem(cacheKey);
       if (cached) {
         const parsed = JSON.parse(cached) as GitHubSnapshot;
-        if (parsed?.fetchedAtMs && Date.now() - parsed.fetchedAtMs < CACHE_TTL_MS) {
-          return parsed;
+        if (parsed?.fetchedAtMs) {
+          staleSnapshot = { ...parsed, fromCache: true };
+          if (!forceRefresh && Date.now() - parsed.fetchedAtMs < CACHE_TTL_MS) {
+            return { ...parsed, fromCache: true };
+          }
         }
       }
     } catch {
@@ -66,25 +71,38 @@ export async function fetchGitHubSnapshot(
     }
   }
 
+  if (typeof navigator !== 'undefined' && !navigator.onLine && staleSnapshot) {
+    return staleSnapshot;
+  }
+
   const headers: HeadersInit = {
     Accept: 'application/vnd.github+json',
   };
 
-  const [profileRes, reposRes] = await Promise.all([
-    fetch(`https://api.github.com/users/${encodeURIComponent(username)}`, { headers }),
-    fetch(
-      `https://api.github.com/users/${encodeURIComponent(username)}/repos?sort=updated&per_page=40&type=owner`,
-      { headers }
-    ),
-  ]);
+  let profileRes: Response;
+  let reposRes: Response;
+  try {
+    [profileRes, reposRes] = await Promise.all([
+      fetch(`https://api.github.com/users/${encodeURIComponent(username)}`, { headers }),
+      fetch(
+        `https://api.github.com/users/${encodeURIComponent(username)}/repos?sort=updated&per_page=40&type=owner`,
+        { headers }
+      ),
+    ]);
+  } catch {
+    if (staleSnapshot) return staleSnapshot;
+    throw new Error('Offline and no cached GitHub snapshot is available yet.');
+  }
 
   if (profileRes.status === 404) {
     throw new Error(`GitHub user "@${username}" was not found.`);
   }
   if (profileRes.status === 403 || reposRes.status === 403) {
+    if (staleSnapshot) return staleSnapshot;
     throw new Error('GitHub public API rate limit reached. Try again in a few minutes.');
   }
   if (!profileRes.ok || !reposRes.ok) {
+    if (staleSnapshot) return staleSnapshot;
     throw new Error('Could not reach GitHub right now. Please try again.');
   }
 

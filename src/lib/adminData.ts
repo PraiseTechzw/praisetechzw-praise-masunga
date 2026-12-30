@@ -15,6 +15,13 @@ import {
 } from 'firebase/firestore';
 import { db, auth, handleFirestoreError, OperationType } from './firebase';
 import { CvConfig, DEFAULT_CV_CONFIG } from '../data/cv';
+import {
+  getOfflineQueue,
+  readCache,
+  saveOfflineQueue,
+  writeCache,
+  type OfflineQueueItem,
+} from './offlineCache';
 
 export type BriefStatus = 'new' | 'reviewing' | 'in_progress' | 'completed' | 'archived';
 export type BriefPriority = 'normal' | 'high' | 'urgent';
@@ -63,9 +70,34 @@ export interface ActivityLogRecord {
   id: string;
   action: string;
   target: string;
-  kind: 'brief' | 'project' | 'system' | 'auth' | 'github' | 'settings' | 'seo' | 'cv';
+  kind:
+    | 'brief'
+    | 'project'
+    | 'system'
+    | 'auth'
+    | 'github'
+    | 'settings'
+    | 'seo'
+    | 'cv'
+    | 'feedback';
   actorEmail: string;
   createdAtMs: number;
+}
+
+export type FeedbackCategory = 'bug' | 'idea' | 'compliment' | 'accessibility' | 'other';
+export type FeedbackStatus = 'new' | 'reviewed' | 'resolved' | 'archived';
+
+export interface UserFeedbackRecord {
+  id: string;
+  category: FeedbackCategory;
+  sentiment: 1 | 2 | 3 | 4 | 5;
+  message: string;
+  contactEmail: string;
+  pageContext: string;
+  status: FeedbackStatus;
+  adminNotes: string;
+  createdAtMs: number;
+  updatedAtMs: number;
 }
 
 export interface TrafficEventRecord {
@@ -198,7 +230,7 @@ export async function fetchBriefs(): Promise<CloudProjectBrief[]> {
   try {
     const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(60));
     const snap = await getDocs(q);
-    return snap.docs.map((d) => {
+    const items = snap.docs.map((d) => {
       const data = d.data();
       return {
         id: d.id,
@@ -213,10 +245,11 @@ export async function fetchBriefs(): Promise<CloudProjectBrief[]> {
         clientEmail: String(data.clientEmail ?? ''),
         organization: String(data.organization ?? ''),
         phone: String(data.phone ?? ''),
-        contactMethod:
+        contactMethod: (
           data.contactMethod === 'WhatsApp / Phone' || data.contactMethod === 'Either'
             ? data.contactMethod
-            : 'Email',
+            : 'Email'
+        ) as CloudProjectBrief['contactMethod'],
         status: (data.status as BriefStatus) || 'new',
         priority: (data.priority as BriefPriority) || 'normal',
         adminNotes: String(data.adminNotes ?? ''),
@@ -224,7 +257,14 @@ export async function fetchBriefs(): Promise<CloudProjectBrief[]> {
         updatedAtMs: toMs(data.updatedAt),
       };
     });
+    writeCache('admin:briefs', items);
+    return items;
   } catch (error) {
+    const cached = readCache<CloudProjectBrief[]>('admin:briefs');
+    if (cached && typeof navigator !== 'undefined' && !navigator.onLine) {
+      return cached.data;
+    }
+    if (cached) return cached.data;
     handleFirestoreError(error, OperationType.LIST, path);
   }
 }
@@ -263,14 +303,14 @@ export async function fetchManagedProjects(): Promise<ManagedProjectRecord[]> {
   try {
     const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(50));
     const snap = await getDocs(q);
-    return snap.docs.map((d) => {
+    const items = snap.docs.map((d) => {
       const data = d.data();
       return {
         id: d.id,
         name: String(data.name ?? ''),
         subtitle: String(data.subtitle ?? ''),
         category: (data.category as ManagedProjectRecord['category']) || 'Web',
-        group: data.group === 'product' ? 'product' : 'platform',
+        group: (data.group === 'product' ? 'product' : 'platform') as 'product' | 'platform',
         status: (data.status as ManagedProjectRecord['status']) || 'In Progress',
         year: String(data.year ?? '2026'),
         summary: String(data.summary ?? ''),
@@ -284,7 +324,11 @@ export async function fetchManagedProjects(): Promise<ManagedProjectRecord[]> {
         updatedAtMs: toMs(data.updatedAt),
       };
     });
+    writeCache('admin:projects', items);
+    return items;
   } catch (error) {
+    const cached = readCache<ManagedProjectRecord[]>('admin:projects');
+    if (cached) return cached.data;
     handleFirestoreError(error, OperationType.LIST, path);
   }
 }
@@ -297,7 +341,7 @@ export async function fetchPublishedProjectsPublic(): Promise<ManagedProjectReco
       limit(30)
     );
     const snap = await getDocs(q);
-    return snap.docs
+    const items = snap.docs
       .map((d) => {
         const data = d.data();
         return {
@@ -320,9 +364,11 @@ export async function fetchPublishedProjectsPublic(): Promise<ManagedProjectReco
         };
       })
       .sort((a, b) => b.createdAtMs - a.createdAtMs);
+    writeCache('public:projects', items);
+    return items;
   } catch {
-    // Public visitors fall back seamlessly to built-in catalog if offline
-    return [];
+    const cached = readCache<ManagedProjectRecord[]>('public:projects');
+    return cached?.data ?? [];
   }
 }
 
@@ -417,7 +463,7 @@ export async function fetchActivityLogs(): Promise<ActivityLogRecord[]> {
   try {
     const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(40));
     const snap = await getDocs(q);
-    return snap.docs.map((d) => {
+    const items = snap.docs.map((d) => {
       const data = d.data();
       return {
         id: d.id,
@@ -428,7 +474,11 @@ export async function fetchActivityLogs(): Promise<ActivityLogRecord[]> {
         createdAtMs: toMs(data.createdAt),
       };
     });
+    writeCache('admin:logs', items);
+    return items;
   } catch (error) {
+    const cached = readCache<ActivityLogRecord[]>('admin:logs');
+    if (cached) return cached.data;
     handleFirestoreError(error, OperationType.LIST, path);
   }
 }
@@ -438,7 +488,7 @@ export async function fetchTrafficEvents(): Promise<TrafficEventRecord[]> {
   try {
     const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(400));
     const snap = await getDocs(q);
-    return snap.docs.map((d) => {
+    const items = snap.docs.map((d) => {
       const data = d.data();
       return {
         id: d.id,
@@ -450,7 +500,11 @@ export async function fetchTrafficEvents(): Promise<TrafficEventRecord[]> {
         createdAtMs: toMs(data.createdAt),
       };
     });
+    writeCache('admin:traffic', items);
+    return items;
   } catch (error) {
+    const cached = readCache<TrafficEventRecord[]>('admin:traffic');
+    if (cached) return cached.data;
     handleFirestoreError(error, OperationType.LIST, path);
   }
 }
@@ -458,9 +512,11 @@ export async function fetchTrafficEvents(): Promise<TrafficEventRecord[]> {
 export async function fetchSiteSettings(): Promise<SiteSettings> {
   try {
     const snap = await getDoc(doc(db, 'siteSettings', 'portfolio'));
-    if (!snap.exists()) return DEFAULT_SITE_SETTINGS;
+    if (!snap.exists()) {
+      return readCache<SiteSettings>('public:settings')?.data ?? DEFAULT_SITE_SETTINGS;
+    }
     const data = snap.data();
-    return {
+    const parsed: SiteSettings = {
       githubUsername: String(data.githubUsername ?? DEFAULT_SITE_SETTINGS.githubUsername),
       availabilityText: String(data.availabilityText ?? DEFAULT_SITE_SETTINGS.availabilityText),
       acceptingProjects:
@@ -476,8 +532,10 @@ export async function fetchSiteSettings(): Promise<SiteSettings> {
           : DEFAULT_SITE_SETTINGS.analyticsEnabled,
       updatedAtMs: toMs(data.updatedAt),
     };
+    writeCache('public:settings', parsed);
+    return parsed;
   } catch {
-    return DEFAULT_SITE_SETTINGS;
+    return readCache<SiteSettings>('public:settings')?.data ?? DEFAULT_SITE_SETTINGS;
   }
 }
 
@@ -502,6 +560,7 @@ export async function saveSiteSettings(settings: SiteSettings): Promise<void> {
 
   try {
     await setDoc(doc(db, 'siteSettings', 'portfolio'), payload);
+    writeCache('public:settings', { ...settings, updatedAtMs: Date.now() });
     await logAdminActivity('Saved portfolio settings', payload.githubUsername, 'settings');
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
@@ -511,9 +570,11 @@ export async function saveSiteSettings(settings: SiteSettings): Promise<void> {
 export async function fetchCvConfig(): Promise<CvConfig> {
   try {
     const snap = await getDoc(doc(db, 'siteSettings', 'cv'));
-    if (!snap.exists()) return DEFAULT_CV_CONFIG;
+    if (!snap.exists()) {
+      return readCache<CvConfig>('public:cv')?.data ?? DEFAULT_CV_CONFIG;
+    }
     const data = snap.data();
-    return {
+    const parsed: CvConfig = {
       fullName: String(data.fullName ?? DEFAULT_CV_CONFIG.fullName),
       brandName: String(data.brandName ?? DEFAULT_CV_CONFIG.brandName),
       headline: String(data.headline ?? DEFAULT_CV_CONFIG.headline),
@@ -573,8 +634,10 @@ export async function fetchCvConfig(): Promise<CvConfig> {
         : DEFAULT_CV_CONFIG.skillGroups,
       updatedAtMs: toMs(data.updatedAt),
     };
+    writeCache('public:cv', parsed);
+    return parsed;
   } catch {
-    return DEFAULT_CV_CONFIG;
+    return readCache<CvConfig>('public:cv')?.data ?? DEFAULT_CV_CONFIG;
   }
 }
 
@@ -621,8 +684,131 @@ export async function saveCvConfig(cv: CvConfig): Promise<void> {
 
   try {
     await setDoc(doc(db, 'siteSettings', 'cv'), payload);
+    writeCache('public:cv', { ...cv, updatedAtMs: Date.now() });
     await logAdminActivity('Updated live CV', payload.fullName, 'cv');
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
   }
 }
+
+// ───────────────────────────────────────────────────────────────
+// User Feedback CRUD + Offline Outbox Sync
+// ───────────────────────────────────────────────────────────────
+
+export interface SubmitFeedbackInput {
+  category: FeedbackCategory;
+  sentiment: 1 | 2 | 3 | 4 | 5;
+  message: string;
+  contactEmail: string;
+  pageContext: string;
+}
+
+export async function submitUserFeedbackToFirestore(input: SubmitFeedbackInput): Promise<string> {
+  const docId = sanitizeId(`fb-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`);
+  const cleanEmail = clamp(input.contactEmail, 160);
+  const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail) ? cleanEmail : '';
+  const payload = {
+    category: input.category,
+    sentiment: Math.min(5, Math.max(1, Math.round(input.sentiment))) as 1 | 2 | 3 | 4 | 5,
+    message: clamp(input.message, 1000),
+    contactEmail: validEmail,
+    pageContext: clamp(input.pageContext, 120),
+    status: 'new' as FeedbackStatus,
+    adminNotes: '',
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+
+  try {
+    await setDoc(doc(db, 'userFeedback', docId), payload);
+    return docId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `userFeedback/${docId}`);
+  }
+}
+
+export async function fetchUserFeedback(): Promise<UserFeedbackRecord[]> {
+  const path = 'userFeedback';
+  try {
+    const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(80));
+    const snap = await getDocs(q);
+    const items = snap.docs.map((d) => {
+      const data = d.data();
+      const s = Number(data.sentiment ?? 3);
+      return {
+        id: d.id,
+        category: (data.category as FeedbackCategory) || 'other',
+        sentiment: (Math.min(5, Math.max(1, Math.round(s))) as 1 | 2 | 3 | 4 | 5) || 3,
+        message: String(data.message ?? ''),
+        contactEmail: String(data.contactEmail ?? ''),
+        pageContext: String(data.pageContext ?? ''),
+        status: (data.status as FeedbackStatus) || 'new',
+        adminNotes: String(data.adminNotes ?? ''),
+        createdAtMs: toMs(data.createdAt),
+        updatedAtMs: toMs(data.updatedAt),
+      };
+    });
+    writeCache('admin:feedback', items);
+    return items;
+  } catch (error) {
+    const cached = readCache<UserFeedbackRecord[]>('admin:feedback');
+    if (cached) return cached.data;
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function updateFeedbackAdminFields(
+  id: string,
+  category: FeedbackCategory,
+  patch: { status: FeedbackStatus; adminNotes: string }
+): Promise<void> {
+  const path = `userFeedback/${id}`;
+  try {
+    await updateDoc(doc(db, 'userFeedback', id), {
+      status: patch.status,
+      adminNotes: clamp(patch.adminNotes, 1000),
+      updatedAt: serverTimestamp(),
+    });
+    await logAdminActivity(`Marked feedback ${patch.status}`, category, 'feedback');
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteFeedbackRecord(id: string, category: FeedbackCategory): Promise<void> {
+  const path = `userFeedback/${id}`;
+  try {
+    await deleteDoc(doc(db, 'userFeedback', id));
+    await logAdminActivity('Deleted feedback entry', category, 'feedback');
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function flushOfflineOutbox(): Promise<{ synced: number; remaining: number }> {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return { synced: 0, remaining: getOfflineQueue().length };
+  }
+  const queue = getOfflineQueue();
+  if (queue.length === 0) return { synced: 0, remaining: 0 };
+
+  const remaining: OfflineQueueItem[] = [];
+  let synced = 0;
+
+  for (const item of queue) {
+    try {
+      if (item.kind === 'brief') {
+        await submitProjectBriefToFirestore(item.payload);
+      } else {
+        await submitUserFeedbackToFirestore(item.payload);
+      }
+      synced += 1;
+    } catch {
+      remaining.push(item);
+    }
+  }
+
+  saveOfflineQueue(remaining);
+  return { synced, remaining: remaining.length };
+}
+

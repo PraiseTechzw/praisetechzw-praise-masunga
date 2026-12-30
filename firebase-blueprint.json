@@ -288,7 +288,7 @@
         },
         "kind": {
           "type": "string",
-          "enum": ["brief", "project", "system", "auth", "github", "settings", "seo"]
+          "enum": ["brief", "project", "system", "auth", "github", "settings", "seo", "cv", "feedback"]
         },
         "actorEmail": {
           "type": "string",
@@ -300,6 +300,61 @@
         }
       },
       "required": ["action", "target", "kind", "actorEmail", "createdAt"]
+    },
+    "UserFeedback": {
+      "title": "UserFeedback",
+      "description": "Visitor or user feedback submitted through the in-app feedback modal (including offline-queued sync).",
+      "type": "object",
+      "properties": {
+        "category": {
+          "type": "string",
+          "enum": ["bug", "idea", "compliment", "accessibility", "other"]
+        },
+        "sentiment": {
+          "type": "number",
+          "description": "1 (very dissatisfied) to 5 (delighted)."
+        },
+        "message": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 1000
+        },
+        "contactEmail": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "pageContext": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "status": {
+          "type": "string",
+          "enum": ["new", "reviewed", "resolved", "archived"]
+        },
+        "adminNotes": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "category",
+        "sentiment",
+        "message",
+        "contactEmail",
+        "pageContext",
+        "status",
+        "adminNotes",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -326,6 +381,10 @@
     "/activityLogs/{logId}": {
       "schema": { "$ref": "#/entities/ActivityLog" },
       "description": "Audit and activity feed for the admin dashboard."
+    },
+    "/userFeedback/{feedbackId}": {
+      "schema": { "$ref": "#/entities/UserFeedback" },
+      "description": "User feedback submissions (public create-only with safe defaults; admin-only read/manage)."
     }
   }
 }
