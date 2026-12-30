@@ -72,6 +72,7 @@ import { TrafficPanel } from './admin/TrafficPanel';
 import { GitHubPanel } from './admin/GitHubPanel';
 import { SeoSettingsPanel } from './admin/SeoSettingsPanel';
 import { CvEditorPanel } from './admin/CvEditorPanel';
+import { AdminAuthGate, AdminAuthLoading } from './admin/AdminAuthGate';
 import { BrandMark } from './BrandMark';
 import { playChime, playClose, playOpen, playPop, playPress, playTick } from '../utils/sound';
 
@@ -764,90 +765,21 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
 
   // Auth loading state
   if (!authReady || adminChecking) {
-    return (
-      <div className="min-h-screen bg-[#131318] text-white flex flex-col items-center justify-center p-6">
-        <BrandMark size={46} />
-        <p className="mt-4 text-sm text-white/60">Checking admin access...</p>
-      </div>
-    );
+    return <AdminAuthLoading message="Verifying admin access…" />;
   }
 
   // Sign-in / Unauthorized Gate
   if (!user || !isAdmin) {
     return (
-      <div className="min-h-screen bg-[#131318] text-white flex items-center justify-center p-6">
-        <div className="w-full max-w-md rounded-[32px] bg-[#1C1C24] border border-white/[0.08] p-8 shadow-[0_30px_80px_rgba(0,0,0,0.65)]">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <BrandMark size={38} />
-              <div>
-                <p className="font-display text-lg font-bold tracking-tight">PraiseTechzw</p>
-                <p className="text-[11px] text-white/50">Portfolio Admin Console</p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={onExit}
-              className="inline-flex h-9 items-center gap-1.5 rounded-full bg-white/[0.06] px-3.5 text-xs font-medium text-white/80 hover:bg-white/[0.12] hover:text-white transition-colors"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Site</span>
-            </button>
-          </div>
-
-          <div className="mt-8">
-            <div className="inline-flex items-center gap-2 rounded-full bg-[#2563EB]/15 border border-[#2563EB]/30 px-3 py-1 text-[11px] font-semibold text-[#60A5FA]">
-              <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Protected Workspace</span>
-            </div>
-            <h1 className="mt-4 font-display text-2xl font-bold tracking-tight">
-              {user ? 'Access restricted' : 'Sign in to manage portfolio'}
-            </h1>
-            <p className="mt-2 text-sm leading-relaxed text-white/60">
-              {user
-                ? `Signed in as ${user.email}. Only the verified portfolio owner (${BOOTSTRAPPED_ADMIN_EMAIL}) can access briefs, traffic, GitHub imports, and live site settings.`
-                : 'Sign in with your authorized Google account to manage client briefs, live traffic, GitHub repositories, projects, and SEO settings.'}
-            </p>
-          </div>
-
-          {authError && (
-            <div className="mt-5 rounded-2xl border border-rose-400/30 bg-rose-500/10 px-4 py-3 text-xs text-rose-200 flex items-start justify-between gap-2">
-              <span>{authError}</span>
-              <button type="button" onClick={clearAuthError} aria-label="Dismiss error">
-                <X className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
-            </div>
-          )}
-
-          <div className="mt-7 space-y-3">
-            {!user ? (
-              <button
-                type="button"
-                onClick={() => {
-                  playPress();
-                  void signInWithGoogle();
-                }}
-                className="w-full inline-flex h-11 items-center justify-center gap-2.5 rounded-full bg-[#2563EB] text-sm font-semibold text-white hover:bg-[#1D4ED8] transition-colors"
-              >
-                <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-                <span>Continue with Google</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => {
-                  playTick();
-                  void signOutUser();
-                }}
-                className="w-full inline-flex h-11 items-center justify-center gap-2 rounded-full bg-white text-sm font-semibold text-[#111116] hover:bg-white/90 transition-colors"
-              >
-                <LogOut className="h-4 w-4" aria-hidden="true" />
-                <span>Sign out &amp; switch account</span>
-              </button>
-            )}
-          </div>
-        </div>
-      </div>
+      <AdminAuthGate
+        signedInEmail={user?.email ?? null}
+        ownerEmail={BOOTSTRAPPED_ADMIN_EMAIL}
+        authError={authError}
+        onClearError={clearAuthError}
+        onSignIn={signInWithGoogle}
+        onSignOut={signOutUser}
+        onExit={onExit}
+      />
     );
   }
 
