@@ -1,5 +1,6 @@
 import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { db } from './firebase';
+import { hasAnalyticsConsent } from './consent';
 
 export type TrafficEventType =
   | 'page_view'
@@ -24,9 +25,18 @@ export type TrafficDevice = 'desktop' | 'mobile' | 'tablet';
 const SESSION_VIEW_KEY = 'praisetechzw-session-viewed';
 
 let analyticsEnabledFlag = true;
+let analyticsConsentFlag = hasAnalyticsConsent();
 
 export function setAnalyticsEnabled(enabled: boolean): void {
   analyticsEnabledFlag = enabled;
+}
+
+export function setAnalyticsConsent(granted: boolean): void {
+  analyticsConsentFlag = granted;
+}
+
+function canTrackAnalytics(): boolean {
+  return analyticsEnabledFlag && analyticsConsentFlag && typeof window !== 'undefined';
 }
 
 function detectSource(): TrafficSource {
@@ -93,7 +103,7 @@ export async function trackEvent(
   type: TrafficEventType,
   target = ''
 ): Promise<void> {
-  if (!analyticsEnabledFlag || typeof window === 'undefined') return;
+  if (!canTrackAnalytics()) return;
   if (window.location.hash === '#admin' && type === 'page_view') return;
 
   const eventId = makeEventId(type);
@@ -114,7 +124,7 @@ export async function trackEvent(
 }
 
 export function trackSessionPageView(): void {
-  if (typeof window === 'undefined') return;
+  if (!canTrackAnalytics()) return;
   if (window.location.hash === '#admin') return;
   try {
     if (window.sessionStorage.getItem(SESSION_VIEW_KEY) === '1') return;

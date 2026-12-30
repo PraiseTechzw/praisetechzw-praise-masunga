@@ -7,9 +7,12 @@ import { Footer } from './components/Footer';
 import { PortfolioModals } from './components/PortfolioModals';
 import { StartProjectModal } from './components/StartProjectModal';
 import { AdminDashboard } from './components/AdminDashboard';
+import { LegalCenter } from './components/LegalCenter';
+import { ConsentManager } from './components/ConsentManager';
 import { FirebaseProvider } from './contexts/FirebaseContext';
 import { ProjectItem, ResearchNote } from './data/portfolio';
 import { CvConfig, DEFAULT_CV_CONFIG } from './data/cv';
+import { LegalPageSlug, getLegalDocument, parseLegalHash } from './data/legal';
 import {
   DEFAULT_SITE_SETTINGS,
   ManagedProjectRecord,
@@ -18,7 +21,13 @@ import {
   fetchPublishedProjectsPublic,
   fetchSiteSettings,
 } from './lib/adminData';
-import { setAnalyticsEnabled, trackEvent, trackSessionPageView } from './lib/analytics';
+import {
+  setAnalyticsConsent,
+  setAnalyticsEnabled,
+  trackEvent,
+  trackSessionPageView,
+} from './lib/analytics';
+import { CONSENT_EVENT_NAME, ConsentPreferences, hasAnalyticsConsent } from './lib/consent';
 import { setSoundEnabled } from './utils/sound';
 import { startAnimatedFavicon } from './utils/favicon';
 
@@ -102,6 +111,11 @@ export default function App() {
     if (typeof window === 'undefined') return false;
     return window.location.hash === '#admin';
   });
+  const [legalSlug, setLegalSlug] = useState<LegalPageSlug | null>(() => {
+    if (typeof window === 'undefined') return null;
+    return parseLegalHash(window.location.hash);
+  });
+  const [consentModalOpen, setConsentModalOpen] = useState(false);
   const [siteSettings, setSiteSettings] = useState<SiteSettings>(DEFAULT_SITE_SETTINGS);
   const [cloudProjects, setCloudProjects] = useState<ProjectItem[]>([]);
   const [cvConfig, setCvConfig] = useState<CvConfig>(DEFAULT_CV_CONFIG);
@@ -123,6 +137,7 @@ export default function App() {
   };
 
   const openAdmin = () => {
+    setLegalSlug(null);
     setAdminOpen(true);
     if (typeof window !== 'undefined' && window.location.hash !== '#admin') {
       window.history.pushState(null, '', '#admin');
@@ -134,6 +149,35 @@ export default function App() {
     setAdminOpen(false);
     if (typeof window !== 'undefined' && window.location.hash === '#admin') {
       window.history.pushState(null, '', window.location.pathname + window.location.search);
+    }
+  };
+
+  const openLegal = (slug: LegalPageSlug) => {
+    setAdminOpen(false);
+    setLegalSlug(slug);
+    const nextHash = `#legal/${slug}`;
+    if (typeof window !== 'undefined' && window.location.hash !== nextHash) {
+      window.history.pushState(null, '', nextHash);
+    }
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  };
+
+  const closeLegal = () => {
+    setLegalSlug(null);
+    if (typeof window !== 'undefined' && parseLegalHash(window.location.hash)) {
+      window.history.pushState(null, '', window.location.pathname + window.location.search);
+    }
+    if (siteSettings.seoTitle) {
+      document.title = siteSettings.seoTitle;
+    }
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  };
+
+  const handleConsentChange = (prefs: ConsentPreferences | null) => {
+    const allowed = Boolean(prefs?.analytics);
+    setAnalyticsConsent(allowed);
+    if (allowed) {
+      trackSessionPageView();
     }
   };
 
@@ -168,7 +212,8 @@ export default function App() {
       setSiteSettings(settings);
       setCvConfig(cv);
       setAnalyticsEnabled(settings.analyticsEnabled);
-      if (settings.seoTitle) {
+      setAnalyticsConsent(hasAnalyticsConsent());
+      if (settings.seoTitle && !parseLegalHash(window.location.hash)) {
         document.title = settings.seoTitle;
       }
       if (settings.seoDescription) {
@@ -186,14 +231,30 @@ export default function App() {
   useEffect(() => {
     const syncHash = () => {
       setAdminOpen(window.location.hash === '#admin');
+      setLegalSlug(parseLegalHash(window.location.hash));
+    };
+    const onConsentEvent = (e: Event) => {
+      const detail = (e as CustomEvent<ConsentPreferences | null>).detail;
+      setAnalyticsConsent(Boolean(detail?.analytics));
     };
     window.addEventListener('hashchange', syncHash);
     window.addEventListener('popstate', syncHash);
+    window.addEventListener(CONSENT_EVENT_NAME, onConsentEvent);
     return () => {
       window.removeEventListener('hashchange', syncHash);
       window.removeEventListener('popstate', syncHash);
+      window.removeEventListener(CONSENT_EVENT_NAME, onConsentEvent);
     };
   }, []);
+
+  useEffect(() => {
+    if (legalSlug) {
+      const doc = getLegalDocument(legalSlug);
+      document.title = `${doc.title} — PraiseTechzw`;
+    } else if (siteSettings.seoTitle) {
+      document.title = siteSettings.seoTitle;
+    }
+  }, [legalSlug, siteSettings.seoTitle]);
 
   return (
     <FirebaseProvider>
@@ -212,6 +273,14 @@ export default function App() {
               );
               fetchCvConfig().then((cv) => setCvConfig(cv));
             }}
+          />
+        ) : legalSlug ? (
+          <LegalCenter
+            activeSlug={legalSlug}
+            onSelectPage={openLegal}
+            onExit={closeLegal}
+            onOpenConsent={() => setConsentModalOpen(true)}
+            contactEmail={siteSettings.contactEmail}
           />
         ) : (
         <div className="min-h-screen bg-[var(--band-bg)] text-[var(--ink-primary)]">
@@ -241,6 +310,8 @@ export default function App() {
           onOpenCV={handleOpenCV}
           onStartProject={() => openStartProject()}
           onOpenAdmin={openAdmin}
+          onOpenLegal={openLegal}
+          onOpenConsent={() => setConsentModalOpen(true)}
           contactEmail={siteSettings.contactEmail}
         />
 
@@ -264,6 +335,16 @@ export default function App() {
           onClose={() => setStartProjectOpen(false)}
         />
         </div>
+        )}
+
+        {!adminOpen && (
+          <ConsentManager
+            preferencesOpen={consentModalOpen}
+            onOpenPreferences={() => setConsentModalOpen(true)}
+            onClosePreferences={() => setConsentModalOpen(false)}
+            onOpenLegal={openLegal}
+            onConsentChange={handleConsentChange}
+          />
         )}
       </MotionConfig>
     </FirebaseProvider>

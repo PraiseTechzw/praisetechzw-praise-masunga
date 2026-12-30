@@ -180,6 +180,7 @@ export const StartProjectModal: React.FC<StartProjectModalProps> = ({
   const [organization, setOrganization] = useState<string>('');
   const [phone, setPhone] = useState<string>('');
   const [contactMethod, setContactMethod] = useState<SavedProjectBrief['contactMethod']>('Email');
+  const [legalConsent, setLegalConsent] = useState<boolean>(false);
   const [error, setError] = useState<string>('');
 
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -188,6 +189,7 @@ export const StartProjectModal: React.FC<StartProjectModalProps> = ({
   useEffect(() => {
     if (open) {
       setRefTag(referenceProject ?? '');
+      setLegalConsent(false);
       setError('');
       setViewMode('form');
       setStep(1);
@@ -232,6 +234,7 @@ export const StartProjectModal: React.FC<StartProjectModalProps> = ({
     setOrganization('');
     setPhone('');
     setContactMethod('Email');
+    setLegalConsent(false);
     setError('');
   };
 
@@ -245,6 +248,10 @@ export const StartProjectModal: React.FC<StartProjectModalProps> = ({
     }
     if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
       setError('Please enter a valid email address.');
+      return;
+    }
+    if (!legalConsent) {
+      setError('Please confirm the Privacy Policy & Terms consent checkbox before submitting.');
       return;
     }
     setError('');
@@ -827,6 +834,41 @@ export const StartProjectModal: React.FC<StartProjectModalProps> = ({
                           {features.length > 0 ? ` · ${features.length} feature${features.length === 1 ? '' : 's'} selected` : ''}
                         </p>
                       </div>
+
+                      {/* Explicit Privacy & Terms Consent */}
+                      <label className="flex items-start gap-2.5 rounded-2xl border border-[var(--hairline)] bg-[var(--surface-raised)] p-3.5 text-xs leading-relaxed text-[var(--ink-secondary)] cursor-pointer hover:border-[#6D28D9]/40 transition-colors">
+                        <input
+                          type="checkbox"
+                          checked={legalConsent}
+                          onChange={(e) => {
+                            setLegalConsent(e.target.checked);
+                            if (error) setError('');
+                          }}
+                          className="mt-0.5 h-4 w-4 shrink-0 rounded accent-[#6D28D9]"
+                        />
+                        <span>
+                          I agree to the{' '}
+                          <a
+                            href="#legal/privacy-policy"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="font-semibold text-[#6D28D9] dark:text-[#C4B5FD] underline underline-offset-2 hover:text-[#EA580C]"
+                          >
+                            Privacy Policy
+                          </a>{' '}
+                          and{' '}
+                          <a
+                            href="#legal/terms-of-service"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="font-semibold text-[#6D28D9] dark:text-[#C4B5FD] underline underline-offset-2 hover:text-[#EA580C]"
+                          >
+                            Terms of Service
+                          </a>
+                          , and consent to PraiseTechzw storing and using this brief to respond to my
+                          inquiry.
+                        </span>
+                      </label>
 
                       {error && (
                         <p

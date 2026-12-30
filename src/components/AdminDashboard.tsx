@@ -148,6 +148,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
     isAdmin,
     adminChecking,
     authError,
+    authErrorCode,
     signInWithGoogle,
     signOutUser,
     clearAuthError,
@@ -775,6 +776,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
         signedInEmail={user?.email ?? null}
         ownerEmail={BOOTSTRAPPED_ADMIN_EMAIL}
         authError={authError}
+        authErrorCode={authErrorCode}
         onClearError={clearAuthError}
         onSignIn={signInWithGoogle}
         onSignOut={signOutUser}

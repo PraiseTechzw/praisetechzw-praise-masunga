@@ -8,12 +8,14 @@ import {
   FileDown,
   MapPin,
   ShieldCheck,
+  Cookie,
 } from 'lucide-react';
 import { BrandMark } from './BrandMark';
 import { MagneticWrap } from './MagneticWrap';
 import { LiquidButton } from './LiquidButton';
 import { SocialIcon } from './SocialIcons';
 import { SOCIAL_LINKS } from '../data/portfolio';
+import { LEGAL_DOCUMENTS, LegalPageSlug } from '../data/legal';
 import { playChime, playPop, playPress, playTick } from '../utils/sound';
 
 const DEFAULT_CONTACT_EMAIL = 'praisetechzw@gmail.com';
@@ -22,6 +24,8 @@ interface FooterProps {
   onOpenCV?: () => void;
   onStartProject?: () => void;
   onOpenAdmin?: () => void;
+  onOpenLegal?: (slug: LegalPageSlug) => void;
+  onOpenConsent?: () => void;
   contactEmail?: string;
 }
 
@@ -29,6 +33,8 @@ export const Footer: React.FC<FooterProps> = ({
   onOpenCV,
   onStartProject,
   onOpenAdmin,
+  onOpenLegal,
+  onOpenConsent,
   contactEmail = DEFAULT_CONTACT_EMAIL,
 }) => {
   const [copied, setCopied] = useState(false);
@@ -298,6 +304,47 @@ export const Footer: React.FC<FooterProps> = ({
             </button>
           </div>
         </div>
+
+        {/* Legal Policies & Consent Utility Strip */}
+        {(onOpenLegal || onOpenConsent) && (
+          <div className="mt-6 flex flex-col gap-3 border-t border-white/[0.06] pt-5 sm:flex-row sm:items-center sm:justify-between">
+            <nav
+              aria-label="Legal policies"
+              className="flex flex-wrap items-center justify-center sm:justify-start gap-x-4 gap-y-2 text-[11.5px] text-[var(--band-ink-muted)]/85"
+            >
+              {LEGAL_DOCUMENTS.map((doc) => (
+                <a
+                  key={doc.slug}
+                  href={`#legal/${doc.slug}`}
+                  onClick={(e) => {
+                    if (onOpenLegal) {
+                      e.preventDefault();
+                      playTick();
+                      onOpenLegal(doc.slug);
+                    }
+                  }}
+                  className="hover:text-white underline-offset-4 hover:underline transition-colors"
+                >
+                  {doc.shortTitle}
+                </a>
+              ))}
+            </nav>
+
+            {onOpenConsent && (
+              <button
+                type="button"
+                onClick={() => {
+                  playTick();
+                  onOpenConsent();
+                }}
+                className="inline-flex self-center sm:self-auto items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 text-[11px] font-semibold text-[#C7C2E2] hover:border-orange-400/45 hover:text-white transition-colors shrink-0"
+              >
+                <Cookie className="h-3.5 w-3.5 text-[#FB923C]" aria-hidden="true" />
+                <span>Cookie Preferences</span>
+              </button>
+            )}
+          </div>
+        )}
       </div>
     </footer>
   );

@@ -11,6 +11,7 @@ import {
   db,
   googleProvider,
   BOOTSTRAPPED_ADMIN_EMAIL,
+  FIREBASE_CONFIG_META,
   testConnection,
 } from '../lib/firebase';
 
@@ -20,6 +21,7 @@ interface FirebaseContextValue {
   isAdmin: boolean;
   adminChecking: boolean;
   authError: string | null;
+  authErrorCode: string | null;
   dbConnected: boolean;
   signInWithGoogle: () => Promise<void>;
   signOutUser: () => Promise<void>;
@@ -34,6 +36,7 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [isAdmin, setIsAdmin] = useState(false);
   const [adminChecking, setAdminChecking] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [authErrorCode, setAuthErrorCode] = useState<string | null>(null);
   const [dbConnected, setDbConnected] = useState(true);
 
   useEffect(() => {
@@ -50,6 +53,7 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const unsubscribe = onAuthStateChanged(auth, async (nextUser) => {
       setUser(nextUser);
       setAuthError(null);
+      setAuthErrorCode(null);
 
       if (!nextUser) {
         setIsAdmin(false);
@@ -86,17 +90,20 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const signInWithGoogle = useCallback(async () => {
     setAuthError(null);
+    setAuthErrorCode(null);
     try {
       await signInWithPopup(auth, googleProvider);
     } catch (error) {
       const code = (error as { code?: string })?.code ?? '';
+      setAuthErrorCode(code || null);
       if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
         setAuthError('Sign-in popup was closed before completing.');
       } else if (code === 'auth/popup-blocked') {
         setAuthError('Browser blocked the sign-in popup. Please allow popups for this site.');
       } else if (code === 'auth/unauthorized-domain') {
+        const host = window.location.hostname;
         setAuthError(
-          `This domain (${window.location.hostname}) is not authorized in Firebase Auth yet. Add www.praisetechzw.co.zw and praisetechzw.co.zw under Firebase Console → Authentication → Settings → Authorized domains.`
+          `Domain "${host}" is not authorized in Firebase project "${FIREBASE_CONFIG_META.projectId}" (authDomain: ${FIREBASE_CONFIG_META.authDomain}). Confirm you added the bare hostname "${host}" (no https:// or trailing slash) inside THAT exact project under Authentication → Settings → Authorized domains.`
         );
       } else if (code === 'auth/network-request-failed') {
         setAuthError('Network error reaching Firebase Auth. Check your connection and try again.');
@@ -110,6 +117,7 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const signOutUser = useCallback(async () => {
     setAuthError(null);
+    setAuthErrorCode(null);
     try {
       await signOut(auth);
     } catch (error) {
@@ -117,7 +125,10 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
   }, []);
 
-  const clearAuthError = useCallback(() => setAuthError(null), []);
+  const clearAuthError = useCallback(() => {
+    setAuthError(null);
+    setAuthErrorCode(null);
+  }, []);
 
   return (
     <FirebaseContext.Provider
@@ -127,6 +138,7 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         isAdmin,
         adminChecking,
         authError,
+        authErrorCode,
         dbConnected,
         signInWithGoogle,
         signOutUser,

@@ -331,17 +331,33 @@ export const SeoSettingsPanel: React.FC<SeoSettingsPanelProps> = ({
               {FIREBASE_CONFIG_META.databaseId}
             </p>
           </div>
-          <div className="rounded-2xl bg-[#131318] border border-white/[0.06] p-4 space-y-2">
+          <div className="rounded-2xl bg-[#131318] border border-white/[0.06] p-4 space-y-2.5">
             <p className="text-white/80 font-semibold">
-              Add these to Firebase Console → Authentication → Settings → Authorized domains:
+              Add bare hostnames (no <span className="font-mono">https://</span> or trailing slash) in this exact project:
             </p>
             <ul className="font-mono text-[11px] text-[#7AA2FF] space-y-1">
               <li>• www.praisetechzw.co.zw</li>
               <li>• praisetechzw.co.zw</li>
+              {typeof window !== 'undefined' &&
+                window.location.hostname !== 'www.praisetechzw.co.zw' &&
+                window.location.hostname !== 'praisetechzw.co.zw' && (
+                  <li className="text-amber-300">• {window.location.hostname} (current preview host)</li>
+                )}
             </ul>
             <p className="text-[11px] text-white/45 leading-relaxed">
-              Required so Google Sign-In works smoothly after you connect your custom domain.
+              Auth domain: <span className="font-mono text-white/70">{FIREBASE_CONFIG_META.authDomain}</span>.
+              If you still see an unauthorized-domain error, double-check you edited project{' '}
+              <span className="font-mono text-white/75">{FIREBASE_CONFIG_META.projectId}</span> rather than another Firebase project.
             </p>
+            <a
+              href={`https://console.firebase.google.com/project/${FIREBASE_CONFIG_META.projectId}/authentication/settings`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#2563EB]/20 border border-[#2563EB]/40 px-3 py-1.5 text-[11px] font-semibold text-[#93C5FD] hover:bg-[#2563EB]/30 transition-colors"
+            >
+              <span>Open Authorized domains in Firebase Console</span>
+              <ExternalLink className="h-3 w-3" aria-hidden="true" />
+            </a>
           </div>
         </div>
       </div>

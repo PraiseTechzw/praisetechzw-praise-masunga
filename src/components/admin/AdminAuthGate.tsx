@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
-import { ArrowLeft, Loader2, LogOut, ShieldCheck, X } from 'lucide-react';
+import { ArrowLeft, Check, Copy, ExternalLink, Loader2, LogOut, ShieldCheck, X } from 'lucide-react';
 import adminAuthIllustration from '../../assets/images/admin_auth_illustration_1798639782058.jpg';
 import { BrandMark } from '../BrandMark';
-import { playPress, playTick } from '../../utils/sound';
+import { FIREBASE_CONFIG_META } from '../../lib/firebase';
+import { playChime, playPress, playTick } from '../../utils/sound';
 
 /** Official 4-color Google "G" mark */
 const GoogleIcon: React.FC<{ className?: string }> = ({ className = 'h-[18px] w-[18px]' }) => (
@@ -64,6 +65,7 @@ interface AdminAuthGateProps {
   signedInEmail?: string | null;
   ownerEmail: string;
   authError?: string | null;
+  authErrorCode?: string | null;
   onClearError: () => void;
   onSignIn: () => Promise<void> | void;
   onSignOut: () => Promise<void> | void;
@@ -74,12 +76,28 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({
   signedInEmail,
   ownerEmail,
   authError,
+  authErrorCode,
   onClearError,
   onSignIn,
   onSignOut,
   onExit,
 }) => {
   const [submitting, setSubmitting] = useState(false);
+  const [copiedHost, setCopiedHost] = useState(false);
+  const currentHostname = typeof window !== 'undefined' ? window.location.hostname : '';
+  const isUnauthorizedDomain = authErrorCode === 'auth/unauthorized-domain';
+  const firebaseAuthSettingsUrl = `https://console.firebase.google.com/project/${FIREBASE_CONFIG_META.projectId}/authentication/settings`;
+
+  const handleCopyHostname = async () => {
+    playChime();
+    try {
+      await navigator.clipboard.writeText(currentHostname);
+    } catch {
+      // Clipboard may be restricted
+    }
+    setCopiedHost(true);
+    window.setTimeout(() => setCopiedHost(false), 2000);
+  };
 
   const handleGoogleClick = async () => {
     if (submitting) return;
@@ -209,17 +227,46 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({
             {authError && (
               <div
                 role="alert"
-                className="mt-5 flex items-start justify-between gap-3 rounded-2xl border border-rose-400/35 bg-rose-500/12 px-4 py-3 text-xs leading-relaxed text-rose-100"
+                className="mt-5 rounded-2xl border border-rose-400/35 bg-rose-500/12 px-4 py-3 text-xs leading-relaxed text-rose-100 space-y-2.5"
               >
-                <span>{authError}</span>
-                <button
-                  type="button"
-                  onClick={onClearError}
-                  aria-label="Dismiss error message"
-                  className="mt-0.5 rounded-full p-0.5 text-rose-200/80 hover:bg-rose-400/20 hover:text-white transition-colors shrink-0"
-                >
-                  <X className="h-3.5 w-3.5" aria-hidden="true" />
-                </button>
+                <div className="flex items-start justify-between gap-3">
+                  <span>{authError}</span>
+                  <button
+                    type="button"
+                    onClick={onClearError}
+                    aria-label="Dismiss error message"
+                    className="mt-0.5 rounded-full p-0.5 text-rose-200/80 hover:bg-rose-400/20 hover:text-white transition-colors shrink-0"
+                  >
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+                {isUnauthorizedDomain && (
+                  <div className="flex flex-wrap items-center gap-2 border-t border-rose-300/20 pt-2.5">
+                    {currentHostname && (
+                      <button
+                        type="button"
+                        onClick={() => void handleCopyHostname()}
+                        className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3 py-1 text-[11px] font-semibold text-white hover:bg-white/20 transition-colors"
+                      >
+                        {copiedHost ? (
+                          <Check className="h-3 w-3 text-emerald-300" aria-hidden="true" />
+                        ) : (
+                          <Copy className="h-3 w-3" aria-hidden="true" />
+                        )}
+                        <span>{copiedHost ? 'Copied hostname' : `Copy ${currentHostname}`}</span>
+                      </button>
+                    )}
+                    <a
+                      href={firebaseAuthSettingsUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-[11px] font-semibold text-[#18181B] hover:bg-rose-50 transition-colors"
+                    >
+                      <span>Open Firebase Auth Settings</span>
+                      <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                    </a>
+                  </div>
+                )}
               </div>
             )}
 
