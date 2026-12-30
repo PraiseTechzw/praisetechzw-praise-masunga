@@ -2,9 +2,7 @@ import React, { useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   ArrowUpRight,
-  Globe,
-  Monitor,
-  Smartphone,
+  Download,
   Wifi,
   Puzzle,
   Grid3x3,
@@ -19,14 +17,25 @@ import {
   Building2,
 } from 'lucide-react';
 import { ProjectItem } from '../data/portfolio';
+import type { LiveProjectRelease } from '../hooks/useGitHubReleases';
+import {
+  AssetKindIcon,
+  PlatformIcon,
+  PLATFORM_META,
+  formatBytes,
+  pickCardReleaseAssets,
+} from './PlatformIcons';
+import { useToast } from './FeedbackToast';
+import { trackEvent } from '../lib/analytics';
 import { TiltSurface } from './TiltSurface';
-import { playHover, playOpen } from '../utils/sound';
+import { playHover, playOpen, playPop } from '../utils/sound';
 
 export type WorkViewMode = 'bento' | 'index';
 
 interface SelectedWorkShowcaseProps {
   projects: ProjectItem[];
   viewMode: WorkViewMode;
+  releasesById?: Record<string, LiveProjectRelease | null>;
   onSelectProject: (project: ProjectItem) => void;
 }
 
@@ -133,23 +142,27 @@ interface BentoCardProps {
   project: ProjectItem;
   index: number;
   variant: 'hero' | 'stacked' | 'wide' | 'standard';
+  release?: LiveProjectRelease | null;
   onSelect: (project: ProjectItem) => void;
+  onDownloadAsset: (projectName: string, projectId: string, releaseTag: string, assetName: string) => void;
 }
 
 const BentoShowcaseCard: React.FC<BentoCardProps> = ({
   project,
   index,
   variant,
+  release,
   onSelect,
+  onDownloadAsset,
 }) => {
-  const cardRef = useRef<HTMLButtonElement | null>(null);
+  const cardRef = useRef<HTMLDivElement | null>(null);
   const [pointer, setPointer] = useState<{ x: number; y: number; active: boolean }>({
     x: 50,
     y: 50,
     active: false,
   });
 
-  const handleMouseMove = (e: React.MouseEvent<HTMLButtonElement>) => {
+  const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
     const rect = cardRef.current?.getBoundingClientRect();
     if (!rect) return;
     setPointer({
@@ -163,6 +176,11 @@ const BentoShowcaseCard: React.FC<BentoCardProps> = ({
   const isWide = variant === 'wide';
   const isStacked = variant === 'stacked';
   const displayIndex = String(index + 1).padStart(2, '0');
+  const activeRelease = release ?? project.latestRelease ?? null;
+  const displayVersion = activeRelease?.tag_name ?? project.version;
+  const cardAssets = activeRelease?.assets?.length
+    ? pickCardReleaseAssets(activeRelease.assets, isHero || isWide ? 3 : 2)
+    : [];
 
   const minHeightClass = isHero
     ? 'min-h-[340px] lg:min-h-[456px]'
@@ -172,22 +190,33 @@ const BentoShowcaseCard: React.FC<BentoCardProps> = ({
         ? 'min-h-[252px]'
         : 'min-h-[246px]';
 
+  const handleCardActivate = () => {
+    playOpen();
+    onSelect(project);
+  };
+
   return (
     <TiltSurface maxTilt={isHero ? 2.5 : 4} scaleOnHover={1.012} className="h-full">
-      <button
+      <div
         ref={cardRef}
-        type="button"
+        role="button"
+        tabIndex={0}
+        aria-label={`Open ${project.name} details`}
         onMouseMove={handleMouseMove}
         onMouseEnter={() => {
           playHover();
           setPointer((p) => ({ ...p, active: true }));
         }}
         onMouseLeave={() => setPointer((p) => ({ ...p, active: false }))}
-        onClick={() => {
-          playOpen();
-          onSelect(project);
+        onClick={handleCardActivate}
+        onKeyDown={(e) => {
+          if (e.target !== e.currentTarget) return;
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            handleCardActivate();
+          }
         }}
-        className={`group relative flex h-full w-full flex-col justify-between overflow-hidden rounded-[26px] border bg-gradient-to-br ${project.gradientClass} ${CARD_BORDER_MAP[project.mockupTheme]} ${minHeightClass} text-left shadow-[-6px_-6px_18px_rgba(92,72,172,0.14),14px_18px_36px_rgba(4,2,14,0.68),inset_0_1px_0_rgba(255,255,255,0.2)] transition-all duration-300 hover:shadow-[-8px_-8px_22px_rgba(124,98,218,0.22),18px_24px_46px_rgba(4,2,14,0.82),inset_0_1px_0_rgba(255,255,255,0.3)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA580C]`}
+        className={`group relative flex h-full w-full cursor-pointer flex-col justify-between overflow-hidden rounded-[26px] border bg-gradient-to-br ${project.gradientClass} ${CARD_BORDER_MAP[project.mockupTheme]} ${minHeightClass} text-left shadow-[-6px_-6px_18px_rgba(92,72,172,0.14),14px_18px_36px_rgba(4,2,14,0.68),inset_0_1px_0_rgba(255,255,255,0.2)] transition-all duration-300 hover:shadow-[-8px_-8px_22px_rgba(124,98,218,0.22),18px_24px_46px_rgba(4,2,14,0.82),inset_0_1px_0_rgba(255,255,255,0.3)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA580C]`}
       >
         {/* Full-bleed 3D product render with smooth parallax scale */}
         {project.coverImage && (
@@ -300,6 +329,42 @@ const BentoShowcaseCard: React.FC<BentoCardProps> = ({
           )}
         </div>
 
+        {/* Direct GitHub Release Download Pills (APK, Linux tarball/DEB, Web build, etc.) */}
+        {cardAssets.length > 0 && activeRelease && (
+          <div
+            className={`relative z-10 flex flex-wrap items-center gap-1.5 ${
+              isHero ? 'mx-5 mb-2.5 sm:mx-6' : 'mx-2.5 mb-2'
+            }`}
+          >
+            {cardAssets.map((asset) => {
+              const sizeText = formatBytes(asset.size);
+              return (
+                <a
+                  key={asset.name}
+                  href={asset.browser_download_url}
+                  download={asset.name}
+                  rel="noopener noreferrer"
+                  title={`Download ${asset.name}${sizeText ? ` (${sizeText})` : ''} · ${activeRelease.tag_name}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onDownloadAsset(project.name, project.id, activeRelease.tag_name, asset.name);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.16] bg-[#080518]/82 px-2.5 py-1 text-[10.5px] font-semibold text-white backdrop-blur-xl transition-all hover:-translate-y-0.5 hover:border-[#FDBA74]/60 hover:bg-[#EA580C] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FDBA74]"
+                >
+                  <AssetKindIcon kind={asset.meta.kind} className="h-3 w-3 shrink-0" />
+                  <span>{asset.meta.shortLabel}</span>
+                  {sizeText && (
+                    <span className="font-mono text-[10px] text-white/70 tabular-nums">
+                      {sizeText}
+                    </span>
+                  )}
+                  <Download className="h-2.5 w-2.5 text-[#FDBA74] shrink-0" aria-hidden="true" />
+                </a>
+              );
+            })}
+          </div>
+        )}
+
         {/* Sleek Frosted Glass Floating Bottom Dock */}
         <div
           className={`relative z-10 flex items-center justify-between gap-2 rounded-2xl border border-white/[0.14] bg-[#09061A]/80 backdrop-blur-xl backdrop-saturate-150 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] transition-colors duration-200 group-hover:border-white/25 ${
@@ -308,13 +373,22 @@ const BentoShowcaseCard: React.FC<BentoCardProps> = ({
         >
           <div className="flex items-center gap-2 text-xs min-w-0">
             <span className="font-semibold text-emerald-300 truncate">{project.status}</span>
-            {project.version && (
+            {displayVersion && (
               <>
                 <span className="text-white/25" aria-hidden="true">
                   ·
                 </span>
-                <span className="font-mono text-[11px] text-white/80 tabular-nums shrink-0">
-                  {project.version}
+                <span
+                  title={
+                    activeRelease?.prerelease
+                      ? `Live GitHub pre-release ${displayVersion}`
+                      : activeRelease
+                        ? `Live GitHub release ${displayVersion}`
+                        : displayVersion
+                  }
+                  className="font-mono text-[11px] text-white/85 tabular-nums shrink-0 truncate max-w-[116px]"
+                >
+                  {displayVersion}
                 </span>
               </>
             )}
@@ -326,16 +400,22 @@ const BentoShowcaseCard: React.FC<BentoCardProps> = ({
             </span>
           </div>
 
-          <div className="flex items-center gap-2.5 text-white/80 shrink-0">
-            {project.platforms.includes('android') && (
-              <Smartphone className="h-3.5 w-3.5" aria-label="Android" />
-            )}
-            {project.platforms.includes('web') && (
-              <Globe className="h-3.5 w-3.5" aria-label="Web" />
-            )}
-            {project.platforms.includes('desktop') && (
-              <Monitor className="h-3.5 w-3.5" aria-label="Desktop" />
-            )}
+          <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-1.5">
+              {project.platforms.map((platform) => {
+                const meta = PLATFORM_META[platform];
+                return (
+                  <span
+                    key={platform}
+                    title={meta.label}
+                    aria-label={meta.label}
+                    className={`inline-flex items-center justify-center ${meta.colorClass} opacity-90 transition-transform duration-200 group-hover:scale-110`}
+                  >
+                    <PlatformIcon platform={platform} className="h-3.5 w-3.5" />
+                  </span>
+                );
+              })}
+            </div>
             <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-white/[0.08] text-white transition-all duration-200 group-hover:bg-[#EA580C] group-hover:text-white">
               <ArrowUpRight
                 className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
@@ -344,7 +424,7 @@ const BentoShowcaseCard: React.FC<BentoCardProps> = ({
             </span>
           </div>
         </div>
-      </button>
+      </div>
     </TiltSurface>
   );
 };
@@ -352,11 +432,31 @@ const BentoShowcaseCard: React.FC<BentoCardProps> = ({
 export const SelectedWorkShowcase: React.FC<SelectedWorkShowcaseProps> = ({
   projects,
   viewMode,
+  releasesById = {},
   onSelectProject,
 }) => {
+  const { showToast } = useToast();
   const [hoveredIndexId, setHoveredIndexId] = useState<string | null>(null);
   const hoveredProject =
     projects.find((p) => p.id === hoveredIndexId) ?? projects[0] ?? null;
+
+  const handleDownloadAsset = (
+    projectName: string,
+    projectId: string,
+    releaseTag: string,
+    assetName: string
+  ) => {
+    playPop();
+    void trackEvent('outbound_click', `${projectId}:${assetName}`);
+    showToast(
+      {
+        title: `Downloading ${assetName}`,
+        description: `Direct from ${projectName} ${releaseTag} on GitHub Releases.`,
+        tone: 'success',
+      },
+      4200
+    );
+  };
 
   // Editorial Index / Monograph Ledger View
   if (viewMode === 'index') {
@@ -410,8 +510,23 @@ export const SelectedWorkShowcase: React.FC<SelectedWorkShowcaseProps> = ({
                 </div>
 
                 <div className="flex items-center gap-3 shrink-0">
+                  <div className="hidden md:flex items-center gap-1.5 pr-1">
+                    {project.platforms.map((platform) => {
+                      const meta = PLATFORM_META[platform];
+                      return (
+                        <span
+                          key={platform}
+                          title={meta.label}
+                          aria-label={meta.label}
+                          className={`inline-flex items-center ${meta.colorClass} opacity-85`}
+                        >
+                          <PlatformIcon platform={platform} className="h-3.5 w-3.5" />
+                        </span>
+                      );
+                    })}
+                  </div>
                   <span className="hidden sm:inline font-mono text-[11px] text-emerald-300">
-                    {project.status}
+                    {(releasesById[project.id] ?? project.latestRelease)?.tag_name ?? project.status}
                   </span>
                   <span
                     className={`inline-flex h-9 w-9 items-center justify-center rounded-full border transition-all duration-200 ${
@@ -482,21 +597,95 @@ export const SelectedWorkShowcase: React.FC<SelectedWorkShowcaseProps> = ({
                     {hoveredProject.summary}
                   </p>
 
-                  <p className="pt-2 border-t border-white/[0.08] font-mono text-[11px] text-white/55">
-                    {hoveredProject.stack.join(' · ')}
-                  </p>
+                  {(() => {
+                    const activeRel = hoveredProject
+                      ? (releasesById[hoveredProject.id] ?? hoveredProject.latestRelease ?? null)
+                      : null;
+                    const previewAssets = activeRel?.assets?.length
+                      ? pickCardReleaseAssets(activeRel.assets, 4)
+                      : [];
+                    return (
+                      <>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {hoveredProject.platforms.map((platform) => {
+                            const meta = PLATFORM_META[platform];
+                            return (
+                              <span
+                                key={platform}
+                                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10.5px] font-semibold ${meta.badgeBg}`}
+                              >
+                                <PlatformIcon platform={platform} className="h-3 w-3" />
+                                <span>{meta.label}</span>
+                              </span>
+                            );
+                          })}
+                          {activeRel?.tag_name && (
+                            <span className="inline-flex items-center gap-1 rounded-full border border-[#FDBA74]/30 bg-[#EA580C]/15 px-2.5 py-0.5 text-[10.5px] font-semibold text-[#FDBA74] font-mono">
+                              <Download className="h-3 w-3" aria-hidden="true" />
+                              <span>{activeRel.tag_name}</span>
+                            </span>
+                          )}
+                        </div>
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      playOpen();
-                      onSelectProject(hoveredProject);
-                    }}
-                    className="mt-1 inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#EA580C] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#C2410C] transition-colors"
-                  >
-                    <span>Open Case Study</span>
-                    <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
-                  </button>
+                        {previewAssets.length > 0 && activeRel && (
+                          <div className="flex flex-wrap gap-1.5 pt-1">
+                            {previewAssets.map((asset) => {
+                              const sizeText = formatBytes(asset.size);
+                              return (
+                                <a
+                                  key={asset.name}
+                                  href={asset.browser_download_url}
+                                  download={asset.name}
+                                  rel="noopener noreferrer"
+                                  title={`Download ${asset.name}${sizeText ? ` (${sizeText})` : ''}`}
+                                  onClick={() =>
+                                    handleDownloadAsset(
+                                      hoveredProject.name,
+                                      hoveredProject.id,
+                                      activeRel.tag_name,
+                                      asset.name
+                                    )
+                                  }
+                                  className="inline-flex items-center gap-1.5 rounded-xl border border-white/[0.12] bg-white/[0.05] px-2.5 py-1.5 text-[11px] font-semibold text-white transition-colors hover:border-[#FDBA74]/60 hover:bg-[#EA580C]"
+                                >
+                                  <AssetKindIcon kind={asset.meta.kind} className="h-3.5 w-3.5 shrink-0" />
+                                  <span>{asset.meta.shortLabel}</span>
+                                  {sizeText && (
+                                    <span className="font-mono text-[10px] text-white/65 tabular-nums">
+                                      {sizeText}
+                                    </span>
+                                  )}
+                                  <Download className="h-3 w-3 text-[#FDBA74]" aria-hidden="true" />
+                                </a>
+                              );
+                            })}
+                          </div>
+                        )}
+
+                        <p className="pt-2 border-t border-white/[0.08] font-mono text-[11px] text-white/55">
+                          {hoveredProject.stack.join(' · ')}
+                        </p>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            playOpen();
+                            onSelectProject(hoveredProject);
+                          }}
+                          className="mt-1 inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#EA580C] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#C2410C] transition-colors"
+                        >
+                          <span>
+                            {activeRel?.assets?.length
+                              ? 'Open & Download'
+                              : hoveredProject.playStoreUrl
+                                ? 'Open & Get App'
+                                : 'Open Case Study'}
+                          </span>
+                          <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                      </>
+                    );
+                  })()}
                 </div>
               </motion.div>
             )}
@@ -561,7 +750,9 @@ export const SelectedWorkShowcase: React.FC<SelectedWorkShowcaseProps> = ({
                   project={project}
                   index={idx}
                   variant={variant}
+                  release={releasesById[project.id]}
                   onSelect={onSelectProject}
+                  onDownloadAsset={handleDownloadAsset}
                 />
               </motion.div>
             );
@@ -592,7 +783,9 @@ export const SelectedWorkShowcase: React.FC<SelectedWorkShowcaseProps> = ({
             project={heroItem}
             index={0}
             variant="hero"
+            release={releasesById[heroItem.id]}
             onSelect={onSelectProject}
+            onDownloadAsset={handleDownloadAsset}
           />
         </motion.div>
 
@@ -610,7 +803,9 @@ export const SelectedWorkShowcase: React.FC<SelectedWorkShowcaseProps> = ({
                 project={item}
                 index={offset + 1}
                 variant="stacked"
+                release={releasesById[item.id]}
                 onSelect={onSelectProject}
+                onDownloadAsset={handleDownloadAsset}
               />
             </motion.div>
           ))}
@@ -663,7 +858,9 @@ export const SelectedWorkShowcase: React.FC<SelectedWorkShowcaseProps> = ({
                   project={project}
                   index={globalIdx}
                   variant={variant}
+                  release={releasesById[project.id]}
                   onSelect={onSelectProject}
+                  onDownloadAsset={handleDownloadAsset}
                 />
               </motion.div>
             );

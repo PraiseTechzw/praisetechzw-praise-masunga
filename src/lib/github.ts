@@ -153,3 +153,177 @@ export async function fetchGitHubSnapshot(
 
   return snapshot;
 }
+
+export interface GitHubReleaseAsset {
+  name: string;
+  size: number;
+  download_count: number;
+  browser_download_url: string;
+  content_type?: string;
+}
+
+export interface GitHubReleaseInfo {
+  tag_name: string;
+  name: string;
+  html_url: string;
+  published_at: string;
+  prerelease?: boolean;
+  body?: string;
+  assets: GitHubReleaseAsset[];
+  fetchedAtMs?: number;
+  fromCache?: boolean;
+}
+
+const RELEASE_CACHE_PREFIX = 'praisetechzw-gh-release:';
+const RELEASE_TTL_MS = 15 * 60 * 1000;
+const inFlightReleases = new Map<string, Promise<GitHubReleaseInfo | null>>();
+
+export function extractGitHubRepoSlug(input?: string | null): string | null {
+  if (!input) return null;
+  const trimmed = input.trim();
+  if (!trimmed) return null;
+
+  // Match full GitHub URL (ignore root profile URLs with only one segment)
+  const urlMatch = trimmed.match(/^https?:\/\/(?:www\.)?github\.com\/([^/\s#?]+)\/([^/\s#?]+)/i);
+  if (urlMatch) {
+    const owner = urlMatch[1];
+    const repo = urlMatch[2].replace(/\.git$/i, '');
+    return `${owner}/${repo}`;
+  }
+
+  // Match direct "owner/repo" slug
+  const cleaned = trimmed.replace(/^\/+|\/+$/g, '').replace(/\.git$/i, '');
+  const parts = cleaned.split('/');
+  if (parts.length === 2 && parts[0] && parts[1] && !parts[0].includes(':')) {
+    return `${parts[0]}/${parts[1]}`;
+  }
+  return null;
+}
+
+export function readCachedGitHubRelease(
+  repoSlug: string
+): { hit: boolean; fresh: boolean; release: GitHubReleaseInfo | null } {
+  const cleaned = extractGitHubRepoSlug(repoSlug);
+  if (!cleaned || typeof window === 'undefined') {
+    return { hit: false, fresh: false, release: null };
+  }
+
+  const cacheKey = `${RELEASE_CACHE_PREFIX}${cleaned.toLowerCase()}`;
+  try {
+    const raw = window.localStorage.getItem(cacheKey);
+    if (!raw) return { hit: false, fresh: false, release: null };
+    const parsed = JSON.parse(raw) as GitHubReleaseInfo | { none: true; fetchedAtMs: number };
+    const fresh = Boolean(parsed?.fetchedAtMs && Date.now() - parsed.fetchedAtMs < RELEASE_TTL_MS);
+    if ('none' in parsed) {
+      return { hit: true, fresh, release: null };
+    }
+    if (parsed?.tag_name) {
+      return { hit: true, fresh, release: { ...parsed, fromCache: true } };
+    }
+  } catch {
+    // Ignore cache read error
+  }
+  return { hit: false, fresh: false, release: null };
+}
+
+function normalizeRelease(data: GitHubReleaseInfo): GitHubReleaseInfo {
+  return {
+    tag_name: data.tag_name,
+    name: data.name || data.tag_name,
+    html_url: data.html_url,
+    published_at: data.published_at,
+    prerelease: Boolean(data.prerelease),
+    body: data.body ?? '',
+    assets: (data.assets ?? []).map((a) => ({
+      name: a.name,
+      size: a.size,
+      download_count: a.download_count,
+      browser_download_url: a.browser_download_url,
+      content_type: a.content_type,
+    })),
+    fetchedAtMs: Date.now(),
+  };
+}
+
+function writeReleaseCache(cacheKey: string, value: GitHubReleaseInfo | { none: true; fetchedAtMs: number }) {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(cacheKey, JSON.stringify(value));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export async function fetchLatestGitHubRelease(
+  repoSlug: string,
+  forceRefresh = false
+): Promise<GitHubReleaseInfo | null> {
+  const cleaned = extractGitHubRepoSlug(repoSlug);
+  if (!cleaned) return null;
+
+  const cacheKey = `${RELEASE_CACHE_PREFIX}${cleaned.toLowerCase()}`;
+  const cached = readCachedGitHubRelease(cleaned);
+  const stale = cached.release;
+
+  if (!forceRefresh && cached.hit && cached.fresh) {
+    return cached.release;
+  }
+
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return stale;
+  }
+
+  const inflightKey = cleaned.toLowerCase();
+  const existing = inFlightReleases.get(inflightKey);
+  if (existing) return existing;
+
+  const request = (async (): Promise<GitHubReleaseInfo | null> => {
+    const headers: HeadersInit = { Accept: 'application/vnd.github+json' };
+    try {
+      const res = await fetch(
+        `https://api.github.com/repos/${cleaned}/releases/latest`,
+        { headers }
+      );
+
+      if (res.status === 404) {
+        // Fallback for repos whose latest build is a pre-release (excluded by /releases/latest)
+        const listRes = await fetch(
+          `https://api.github.com/repos/${cleaned}/releases?per_page=1`,
+          { headers }
+        );
+        if (listRes.ok) {
+          const list = (await listRes.json()) as GitHubReleaseInfo[];
+          const latest = Array.isArray(list) ? list[0] : null;
+          if (latest?.tag_name) {
+            const normalized = normalizeRelease(latest);
+            writeReleaseCache(cacheKey, normalized);
+            return normalized;
+          }
+          writeReleaseCache(cacheKey, { none: true, fetchedAtMs: Date.now() });
+          return null;
+        }
+        if (listRes.status === 404) {
+          writeReleaseCache(cacheKey, { none: true, fetchedAtMs: Date.now() });
+          return null;
+        }
+        return stale;
+      }
+
+      if (!res.ok) return stale;
+
+      const data = (await res.json()) as GitHubReleaseInfo;
+      const normalized = normalizeRelease(data);
+      writeReleaseCache(cacheKey, normalized);
+      return normalized;
+    } catch {
+      return stale;
+    } finally {
+      inFlightReleases.delete(inflightKey);
+    }
+  })();
+
+  inFlightReleases.set(inflightKey, request);
+  return request;
+}
+
+

@@ -5,6 +5,7 @@ import {
   ArrowRight,
   ArrowUpRight,
   CheckCircle2,
+  Download,
   ExternalLink,
   Globe,
   Lock,
@@ -23,14 +24,19 @@ import {
   Flower2,
 } from 'lucide-react';
 import { ProjectItem } from '../data/portfolio';
+import type { LiveProjectRelease } from '../hooks/useGitHubReleases';
+import { AssetKindIcon, formatBytes, pickCardReleaseAssets } from './PlatformIcons';
+import { useToast } from './FeedbackToast';
+import { trackEvent } from '../lib/analytics';
 import { Tooltip } from './Tooltip';
-import { playHover, playOpen, playTick, playZoom } from '../utils/sound';
+import { playHover, playOpen, playPop, playTick, playZoom } from '../utils/sound';
 
 export type ClientViewMode = 'stage' | 'gallery';
 
 interface ClientBuildsShowcaseProps {
   projects: ProjectItem[];
   viewMode: ClientViewMode;
+  releasesById?: Record<string, LiveProjectRelease | null>;
   onSelectProject: (project: ProjectItem) => void;
   onZoomProject: (project: ProjectItem) => void;
 }
@@ -211,10 +217,29 @@ const BrowserViewport: React.FC<{
 export const ClientBuildsShowcase: React.FC<ClientBuildsShowcaseProps> = ({
   projects,
   viewMode,
+  releasesById = {},
   onSelectProject,
   onZoomProject,
 }) => {
+  const { showToast } = useToast();
   const [activeId, setActiveId] = useState<string>(projects[0]?.id ?? '');
+
+  const handleReleaseDownload = (
+    site: ProjectItem,
+    releaseTag: string,
+    assetName: string
+  ) => {
+    playPop();
+    void trackEvent('outbound_click', `${site.id}:${assetName}`);
+    showToast(
+      {
+        title: `Downloading ${assetName}`,
+        description: `Direct from ${site.name} ${releaseTag} on GitHub Releases.`,
+        tone: 'success',
+      },
+      4200
+    );
+  };
 
   // Keep activeId synced when filters change the visible list
   useEffect(() => {
@@ -358,6 +383,45 @@ export const ClientBuildsShowcase: React.FC<ClientBuildsShowcaseProps> = ({
                       ))}
                     </div>
                   )}
+
+                  {(() => {
+                    const activeRelease = releasesById[activeSite.id] ?? activeSite.latestRelease ?? null;
+                    const activeAssets = activeRelease?.assets?.length
+                      ? pickCardReleaseAssets(activeRelease.assets, 2)
+                      : [];
+                    if (!activeRelease || activeAssets.length === 0) return null;
+                    return (
+                      <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                        <span className="font-mono text-[10.5px] font-semibold text-[#FDBA74] mr-0.5">
+                          {activeRelease.tag_name}
+                        </span>
+                        {activeAssets.map((asset) => {
+                          const sizeText = formatBytes(asset.size);
+                          return (
+                            <a
+                              key={asset.name}
+                              href={asset.browser_download_url}
+                              download={asset.name}
+                              rel="noopener noreferrer"
+                              onClick={() =>
+                                handleReleaseDownload(activeSite, activeRelease.tag_name, asset.name)
+                              }
+                              className="inline-flex items-center gap-1 rounded-full border border-white/14 bg-white/[0.06] px-2.5 py-1 text-[10.5px] font-semibold text-white hover:border-[#FDBA74]/60 hover:bg-[#EA580C] transition-colors"
+                            >
+                              <AssetKindIcon kind={asset.meta.kind} className="h-3 w-3 shrink-0" />
+                              <span>{asset.meta.shortLabel}</span>
+                              {sizeText && (
+                                <span className="font-mono text-[9.5px] text-white/70 tabular-nums">
+                                  {sizeText}
+                                </span>
+                              )}
+                              <Download className="h-2.5 w-2.5 text-[#FDBA74]" aria-hidden="true" />
+                            </a>
+                          );
+                        })}
+                      </div>
+                    );
+                  })()}
 
                   <p className="mt-4 pt-3 border-t border-white/[0.08] font-mono text-[11px] text-white/50">
                     {activeSite.stack.join(' · ')}
@@ -582,6 +646,44 @@ export const ClientBuildsShowcase: React.FC<ClientBuildsShowcaseProps> = ({
                     ))}
                   </div>
                 )}
+
+                {(() => {
+                  const siteRelease = releasesById[site.id] ?? site.latestRelease ?? null;
+                  const siteAssets = siteRelease?.assets?.length
+                    ? pickCardReleaseAssets(siteRelease.assets, 2)
+                    : [];
+                  if (!siteRelease || siteAssets.length === 0) return null;
+                  return (
+                    <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                      <span className="font-mono text-[10px] font-semibold text-[#FDBA74]">
+                        {siteRelease.tag_name}
+                      </span>
+                      {siteAssets.map((asset) => {
+                        const sizeText = formatBytes(asset.size);
+                        return (
+                          <a
+                            key={asset.name}
+                            href={asset.browser_download_url}
+                            download={asset.name}
+                            rel="noopener noreferrer"
+                            onClick={() =>
+                              handleReleaseDownload(site, siteRelease.tag_name, asset.name)
+                            }
+                            className="inline-flex items-center gap-1 rounded-full border border-white/14 bg-white/[0.06] px-2 py-0.5 text-[10px] font-semibold text-white hover:border-[#FDBA74]/60 hover:bg-[#EA580C] transition-colors"
+                          >
+                            <AssetKindIcon kind={asset.meta.kind} className="h-3 w-3 shrink-0" />
+                            <span>{asset.meta.shortLabel}</span>
+                            {sizeText && (
+                              <span className="font-mono text-[9.5px] text-white/70 tabular-nums">
+                                {sizeText}
+                              </span>
+                            )}
+                          </a>
+                        );
+                      })}
+                    </div>
+                  );
+                })()}
 
                 <p className="mt-3 font-mono text-[10.5px] text-[#C4B5FD]/72">
                   {site.stack.join(' · ')}

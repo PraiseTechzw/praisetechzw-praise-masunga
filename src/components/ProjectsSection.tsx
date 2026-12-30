@@ -22,6 +22,7 @@ import { LiquidButton } from './LiquidButton';
 import { Tooltip } from './Tooltip';
 import { playClose, playOpen, playPress, playTick } from '../utils/sound';
 import { trackEvent } from '../lib/analytics';
+import { useGitHubReleases } from '../hooks/useGitHubReleases';
 
 interface ProjectsSectionProps {
   onSelectProject: (project: ProjectItem) => void;
@@ -115,6 +116,8 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
     const extras = cloudProjects.filter((cp) => !seen.has(cp.name.toLowerCase().trim()));
     return [...extras, ...PROJECTS];
   }, [cloudProjects]);
+
+  const { releasesById } = useGitHubReleases(allProjects);
 
   const featuredProducts = useMemo(() => {
     const list = allProjects.filter((p) => p.group === 'product').filter(matchesFilters);
@@ -410,6 +413,7 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
                 <SelectedWorkShowcase
                   projects={featuredProducts}
                   viewMode={workView}
+                  releasesById={releasesById}
                   onSelectProject={onSelectProject}
                 />
               )}
@@ -480,6 +484,7 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
                   <ClientBuildsShowcase
                     projects={webPlatforms}
                     viewMode={clientView}
+                    releasesById={releasesById}
                     onSelectProject={onSelectProject}
                     onZoomProject={setPreviewSite}
                   />

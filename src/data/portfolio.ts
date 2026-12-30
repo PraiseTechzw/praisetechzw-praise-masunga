@@ -13,6 +13,31 @@ import siteWilshotelImg from '../assets/images/opt/site_wilshotel.webp';
 
 export type ProjectCategory = 'All' | 'Apps' | 'Games' | 'AI' | 'Web';
 
+export type PlatformId =
+  | 'android'
+  | 'linux'
+  | 'windows'
+  | 'wearos'
+  | 'playstore'
+  | 'desktop'
+  | 'web';
+
+export interface ProjectReleaseAsset {
+  name: string;
+  size: number;
+  download_count?: number;
+  browser_download_url: string;
+}
+
+export interface ProjectReleaseFallback {
+  tag_name: string;
+  name: string;
+  html_url: string;
+  published_at?: string;
+  prerelease?: boolean;
+  assets: ProjectReleaseAsset[];
+}
+
 export interface ProjectItem {
   id: string;
   name: string;
@@ -22,7 +47,7 @@ export interface ProjectItem {
   category: Exclude<ProjectCategory, 'All'>;
   status: string;
   version?: string;
-  platforms: Array<'android' | 'web' | 'desktop'>;
+  platforms: PlatformId[];
   year: string;
   role?: string;
   domain?: string;
@@ -52,6 +77,9 @@ export interface ProjectItem {
   repoUrl?: string;
   repoLabel?: string;
   repoPrivate?: boolean;
+  githubRepo?: string;
+  playStoreUrl?: string;
+  latestRelease?: ProjectReleaseFallback;
   liveUrl?: string;
   liveLabel?: string;
   note?: string;
@@ -157,8 +185,8 @@ export const PROJECTS: ProjectItem[] = [
     categoryLabel: 'Desktop & mobile software',
     category: 'Apps',
     status: 'Release',
-    version: '1.0.0',
-    platforms: ['android', 'desktop'],
+    version: 'v1.0.0',
+    platforms: ['android', 'linux', 'windows'],
     year: '2026',
     accentHex: '#0EA5E9',
     gradientClass: 'from-[#0A1D33] via-[#103252] to-[#081526]',
@@ -176,6 +204,63 @@ export const PROJECTS: ProjectItem[] = [
     stack: ['Kotlin', 'Android', 'Kotlin/JVM', 'Cryptography', 'Networking'],
     repoUrl: 'https://github.com/PraiseTechzw/airlink',
     repoLabel: 'GitHub – AirLink',
+    githubRepo: 'PraiseTechzw/airlink',
+    latestRelease: {
+      tag_name: 'v1.0.0',
+      name: 'AirLink 1.0.0 — Offline Encrypted Sharing + Linux .deb',
+      html_url: 'https://github.com/PraiseTechzw/airlink/releases/tag/v1.0.0',
+      assets: [
+        {
+          name: 'airlink-android-1.0.0.apk',
+          size: 25191977,
+          download_count: 10,
+          browser_download_url:
+            'https://github.com/PraiseTechzw/airlink/releases/download/v1.0.0/airlink-android-1.0.0.apk',
+        },
+        {
+          name: 'airlink-desktop_1.0.0_all.deb',
+          size: 4271906,
+          download_count: 9,
+          browser_download_url:
+            'https://github.com/PraiseTechzw/airlink/releases/download/v1.0.0/airlink-desktop_1.0.0_all.deb',
+        },
+        {
+          name: 'airlink-desktop.jar',
+          size: 4876827,
+          download_count: 1,
+          browser_download_url:
+            'https://github.com/PraiseTechzw/airlink/releases/download/v1.0.0/airlink-desktop.jar',
+        },
+        {
+          name: 'AirLink.bat',
+          size: 590,
+          download_count: 1,
+          browser_download_url:
+            'https://github.com/PraiseTechzw/airlink/releases/download/v1.0.0/AirLink.bat',
+        },
+        {
+          name: 'install-linux-mint.sh',
+          size: 663,
+          download_count: 0,
+          browser_download_url:
+            'https://github.com/PraiseTechzw/airlink/releases/download/v1.0.0/install-linux-mint.sh',
+        },
+        {
+          name: 'allow-firewall.ps1',
+          size: 1047,
+          download_count: 1,
+          browser_download_url:
+            'https://github.com/PraiseTechzw/airlink/releases/download/v1.0.0/allow-firewall.ps1',
+        },
+        {
+          name: 'build-windows.ps1',
+          size: 1280,
+          download_count: 0,
+          browser_download_url:
+            'https://github.com/PraiseTechzw/airlink/releases/download/v1.0.0/build-windows.ps1',
+        },
+      ],
+    },
     mockupTheme: 'airlink',
     coverImage: projectAirlinkImg,
   },
@@ -205,8 +290,29 @@ export const PROJECTS: ProjectItem[] = [
       'Animated celebrations and global leaderboard.',
     ],
     stack: ['Kotlin', 'Jetpack Compose', 'Material 3', 'Room', 'Firebase', 'Firebase AI Logic'],
-    repoUrl: 'https://github.com/PraiseTechzw',
+    repoUrl: 'https://github.com/PraiseTechzw/Word-Verse',
     repoLabel: 'GitHub – WordVerse',
+    githubRepo: 'PraiseTechzw/Word-Verse',
+    latestRelease: {
+      tag_name: 'v1.4.0-build.7',
+      name: 'WordVerse v1.4.0-build.7',
+      html_url: 'https://github.com/PraiseTechzw/Word-Verse/releases/tag/v1.4.0-build.7',
+      prerelease: true,
+      assets: [
+        {
+          name: 'WordVerse-v1.4.0-build.7-debug.apk',
+          size: 52949463,
+          browser_download_url:
+            'https://github.com/PraiseTechzw/Word-Verse/releases/download/v1.4.0-build.7/WordVerse-v1.4.0-build.7-debug.apk',
+        },
+        {
+          name: 'SHA256SUMS.txt',
+          size: 101,
+          browser_download_url:
+            'https://github.com/PraiseTechzw/Word-Verse/releases/download/v1.4.0-build.7/SHA256SUMS.txt',
+        },
+      ],
+    },
     mockupTheme: 'wordverse',
     coverImage: projectWordverseImg,
   },
@@ -217,7 +323,8 @@ export const PROJECTS: ProjectItem[] = [
     group: 'product',
     categoryLabel: 'Gaming & cultural technology',
     category: 'Games',
-    status: 'Active',
+    status: 'Release',
+    version: 'v1.0.10',
     platforms: ['android'],
     year: '2026',
     accentHex: '#06B6D4',
@@ -235,6 +342,35 @@ export const PROJECTS: ProjectItem[] = [
     stack: ['Kotlin', 'Jetpack Compose', 'Firebase', 'Cloud Functions'],
     repoUrl: 'https://github.com/PraiseTechzw/tsoro',
     repoLabel: 'GitHub – Tsoro',
+    githubRepo: 'PraiseTechzw/tsoro',
+    latestRelease: {
+      tag_name: 'v1.0.10',
+      name: 'Tsoro v1.0.10',
+      html_url: 'https://github.com/PraiseTechzw/tsoro/releases/tag/v1.0.10',
+      assets: [
+        {
+          name: 'tsoro-v1.0.10-debug-signed.apk',
+          size: 40842330,
+          download_count: 1,
+          browser_download_url:
+            'https://github.com/PraiseTechzw/tsoro/releases/download/v1.0.10/tsoro-v1.0.10-debug-signed.apk',
+        },
+        {
+          name: 'SHA256SUMS.txt',
+          size: 178,
+          download_count: 2,
+          browser_download_url:
+            'https://github.com/PraiseTechzw/tsoro/releases/download/v1.0.10/SHA256SUMS.txt',
+        },
+        {
+          name: 'BUILD_INFO.txt',
+          size: 127,
+          download_count: 1,
+          browser_download_url:
+            'https://github.com/PraiseTechzw/tsoro/releases/download/v1.0.10/BUILD_INFO.txt',
+        },
+      ],
+    },
     mockupTheme: 'tsoro',
     coverImage: projectTsoroImg,
   },
@@ -246,7 +382,7 @@ export const PROJECTS: ProjectItem[] = [
     categoryLabel: 'Faith technology & AI',
     category: 'AI',
     status: 'Active',
-    platforms: ['android'],
+    platforms: ['android', 'wearos'],
     year: '2026',
     accentHex: '#10B981',
     gradientClass: 'from-[#082622] via-[#104038] to-[#061A17]',
@@ -265,6 +401,7 @@ export const PROJECTS: ProjectItem[] = [
     stack: ['Kotlin', 'Jetpack Compose', 'Room', 'Firebase AI Logic', 'Android Keystore'],
     repoUrl: 'https://github.com/PraiseTechzw/Oria',
     repoLabel: 'GitHub – Oria',
+    githubRepo: 'PraiseTechzw/Oria',
     mockupTheme: 'oria',
     coverImage: projectOriaImg,
   },
@@ -276,7 +413,7 @@ export const PROJECTS: ProjectItem[] = [
     categoryLabel: 'E-commerce & education technology',
     category: 'Apps',
     status: 'Live',
-    platforms: ['android', 'web'],
+    platforms: ['android', 'playstore', 'web'],
     year: '2025',
     role: 'Founder and CEO',
     domain: 'campusmarket.co.zw',
@@ -295,6 +432,8 @@ export const PROJECTS: ProjectItem[] = [
     stack: ['Flutter', 'Firebase'],
     repoUrl: 'https://github.com/PraiseTechzw/CampusMarket',
     repoLabel: 'GitHub – Campus Market',
+    githubRepo: 'PraiseTechzw/CampusMarket',
+    playStoreUrl: 'https://play.google.com/store/apps/details?id=co.zw.campusmarket.mobile',
     liveUrl: 'https://campusmarket.co.zw',
     liveLabel: 'Visit campusmarket.co.zw',
     note: 'Founder and CEO role documented on the company leadership page. Also published on Google Play.',
@@ -310,7 +449,7 @@ export const PROJECTS: ProjectItem[] = [
     category: 'Apps',
     status: 'Google Play',
     version: '1.0.0',
-    platforms: ['android'],
+    platforms: ['android', 'playstore'],
     year: '2026',
     role: 'Developer: Praise Masunga',
     accentHex: '#10B981',
@@ -326,7 +465,8 @@ export const PROJECTS: ProjectItem[] = [
       'Rate transparency and transaction processing.',
     ],
     stack: ['Android', 'Backend', 'Blockchain', 'Payments'],
-    note: 'Version 1.0.0 according to the supplied Google Play listing details.',
+    playStoreUrl: 'https://play.google.com/store/apps/details?id=com.payyigi.app',
+    note: 'Live on Google Play (com.payyigi.app).',
     mockupTheme: 'payyigi',
     coverImage: projectPayyigiImg,
   },
@@ -338,7 +478,7 @@ export const PROJECTS: ProjectItem[] = [
     categoryLabel: 'AI & wellness technology',
     category: 'AI',
     status: 'Google Play',
-    platforms: ['android'],
+    platforms: ['android', 'playstore'],
     year: '2026',
     accentHex: '#C084FC',
     gradientClass: 'from-[#2A0E57] via-[#461A8A] to-[#1D0A3E]',
@@ -353,7 +493,8 @@ export const PROJECTS: ProjectItem[] = [
       'Campus-oriented support resources and local university support information.',
     ],
     stack: ['Android', 'AI Integration'],
-    note: 'Available on Google Play.',
+    playStoreUrl: 'https://play.google.com/store/apps/details?id=com.neriaai.mobile',
+    note: 'Live on Google Play (com.neriaai.mobile).',
     mockupTheme: 'neria',
     coverImage: projectNeriaImg,
   },

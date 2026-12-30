@@ -11,8 +11,6 @@ import {
   Lock,
   Info,
   Globe,
-  Smartphone,
-  Monitor,
   ArrowUpRight,
   ArrowRight,
   Target,
@@ -29,7 +27,9 @@ import {
   Award,
 } from 'lucide-react';
 import {
+  PlatformId,
   ProjectItem,
+  ProjectReleaseAsset,
   ResearchNote,
   PROJECTS,
   SOCIAL_LINKS,
@@ -37,10 +37,44 @@ import {
 import { CvConfig, DEFAULT_CV_CONFIG } from '../data/cv';
 import { BrandMark } from './BrandMark';
 import { LiquidButton } from './LiquidButton';
+import {
+  PlatformIcon,
+  PLATFORM_META,
+  PlayStoreIcon,
+  classifyReleaseAsset,
+  detectVisitorOS,
+} from './PlatformIcons';
+import { ProjectDownloadsPanel } from './ProjectDownloadsPanel';
 import { TechLogo } from './TechLogo';
 import { SocialIcon } from './SocialIcons';
 import { Tooltip } from './Tooltip';
 import { playChime, playClose, playPop, playTick } from '../utils/sound';
+
+const PLATFORM_ICON_TONE: Record<PlatformId, string> = {
+  android: 'text-[#16A34A] dark:text-[#3DDC84]',
+  linux: 'text-[#B45309] dark:text-[#FCD34D]',
+  windows: 'text-[#0284C7] dark:text-[#38BDF8]',
+  wearos: 'text-[#0891B2] dark:text-[#67E8F9]',
+  playstore: '',
+  desktop: 'text-[#7C3AED] dark:text-[#93C5FD]',
+  web: 'text-emerald-600 dark:text-emerald-400',
+};
+
+function getPrimaryInstaller(project: ProjectItem): ProjectReleaseAsset | null {
+  const assets = project.latestRelease?.assets ?? [];
+  const primary = assets.filter((a) => classifyReleaseAsset(a.name).primary);
+  if (primary.length === 0) return null;
+  const os = detectVisitorOS();
+  const match = primary.find((a) => {
+    const kind = classifyReleaseAsset(a.name).kind;
+    return (
+      (os === 'android' && kind === 'android') ||
+      (os === 'linux' && kind === 'linux') ||
+      (os === 'windows' && (kind === 'windows' || kind === 'desktop'))
+    );
+  });
+  return match ?? primary[0];
+}
 
 const KNOWN_TECH_LOGOS = new Set([
   'Flutter',
@@ -419,20 +453,58 @@ export const PortfolioModals: React.FC<PortfolioModalsProps> = ({
                 </span>
               )}
 
-              {selectedProject.liveUrl && (
-                <LiquidButton
-                  href={selectedProject.liveUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  variant="gold"
-                  surface="auto"
-                  onClick={() => playTick()}
-                  className="px-5 py-2.5 text-xs"
-                >
-                  <ExternalLink className="liquid-accent-icon h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{selectedProject.liveLabel ?? 'Visit Website'}</span>
-                </LiquidButton>
-              )}
+              {(() => {
+                if (selectedProject.liveUrl) {
+                  return (
+                    <LiquidButton
+                      href={selectedProject.liveUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      variant="gold"
+                      surface="auto"
+                      onClick={() => playTick()}
+                      className="px-5 py-2.5 text-xs"
+                    >
+                      <ExternalLink className="liquid-accent-icon h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{selectedProject.liveLabel ?? 'Visit Website'}</span>
+                    </LiquidButton>
+                  );
+                }
+                if (selectedProject.playStoreUrl) {
+                  return (
+                    <LiquidButton
+                      href={selectedProject.playStoreUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      variant="gold"
+                      surface="auto"
+                      onClick={() => playPop()}
+                      className="px-5 py-2.5 text-xs"
+                    >
+                      <PlayStoreIcon className="h-4 w-4" />
+                      <span>Get on Google Play</span>
+                    </LiquidButton>
+                  );
+                }
+                const installer = getPrimaryInstaller(selectedProject);
+                if (installer) {
+                  return (
+                    <LiquidButton
+                      href={installer.browser_download_url}
+                      download={installer.name}
+                      rel="noopener noreferrer"
+                      variant="gold"
+                      surface="auto"
+                      onClick={() => playPop()}
+                      className="px-5 py-2.5 text-xs"
+                    >
+                      <Download className="liquid-accent-icon h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Download {selectedProject.latestRelease?.tag_name ?? 'App'}</span>
+                    </LiquidButton>
+                  );
+                }
+                return null;
+              })()}
             </div>
           }
         >
@@ -529,26 +601,29 @@ export const PortfolioModals: React.FC<PortfolioModalsProps> = ({
                     {selectedProject.role}
                   </span>
                 )}
-                <span className="inline-flex items-center gap-1.5 rounded-full neu-inset-sm px-3 py-1 text-[11px] font-medium text-[var(--ink-secondary)]">
-                  {selectedProject.platforms.includes('android') && (
-                    <Smartphone className="h-3 w-3 text-[var(--accent-violet)]" aria-hidden="true" />
-                  )}
-                  {selectedProject.platforms.includes('web') && (
-                    <Globe className="h-3 w-3 text-emerald-500" aria-hidden="true" />
-                  )}
-                  {selectedProject.platforms.includes('desktop') && (
-                    <Monitor className="h-3 w-3 text-sky-500" aria-hidden="true" />
-                  )}
-                  <span className="capitalize">
-                    {selectedProject.platforms.join(' · ')}
-                  </span>
-                </span>
+                {selectedProject.platforms.map((platform) => {
+                  const meta = PLATFORM_META[platform];
+                  return (
+                    <span
+                      key={platform}
+                      className="inline-flex items-center gap-1.5 rounded-full neu-inset-sm px-3 py-1 text-[11px] font-semibold text-[var(--ink-primary)]"
+                    >
+                      <span className={`inline-flex items-center ${PLATFORM_ICON_TONE[platform]}`}>
+                        <PlatformIcon platform={platform} className="h-3.5 w-3.5" />
+                      </span>
+                      <span>{meta.label}</span>
+                    </span>
+                  );
+                })}
               </div>
 
               <p className="text-[15px] leading-[1.68] text-[var(--ink-secondary)]">
                 {selectedProject.summary}
               </p>
             </div>
+
+            {/* Direct Downloads & Google Play Panel */}
+            <ProjectDownloadsPanel project={selectedProject} />
 
             {/* Client Brief → Solution → Outcome Case Study Block */}
             {(selectedProject.clientGoal || selectedProject.solution || selectedProject.outcome) && (
