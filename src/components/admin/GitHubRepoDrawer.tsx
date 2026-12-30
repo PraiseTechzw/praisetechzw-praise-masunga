@@ -18,6 +18,12 @@ import {
   AlertCircle,
   Star,
   GitFork,
+  Copy,
+  Check,
+  Archive,
+  Scale,
+  Terminal,
+  Sparkles,
 } from 'lucide-react';
 import {
   GitHubRepo,
@@ -49,6 +55,20 @@ function formatShortDate(iso: string): string {
   return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
+function safeExternalUrl(raw?: string | null): string {
+  const val = (raw ?? '').trim();
+  if (!val) return '';
+  try {
+    const parsed = new URL(/^https?:\/\//i.test(val) ? val : `https://${val}`);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.toString();
+    }
+    return '';
+  } catch {
+    return '';
+  }
+}
+
 export const GitHubRepoDrawer: React.FC<GitHubRepoDrawerProps> = ({
   repo,
   tokenConnected,
@@ -61,6 +81,7 @@ export const GitHubRepoDrawer: React.FC<GitHubRepoDrawerProps> = ({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<'overview' | 'commits' | 'workflows' | 'issue'>('overview');
+  const [copiedClone, setCopiedClone] = useState(false);
 
   const [issueTitle, setIssueTitle] = useState('');
   const [issueBody, setIssueBody] = useState('');
@@ -94,11 +115,25 @@ export const GitHubRepoDrawer: React.FC<GitHubRepoDrawerProps> = ({
       setError(null);
       setCreatedIssueUrl(null);
       setIssueError(null);
+      setCopiedClone(false);
       setTab('overview');
       return;
     }
     void loadDetails(repo, false);
   }, [repo]);
+
+  const handleCopyClone = async () => {
+    if (!repo) return;
+    const cmd = `git clone ${repo.html_url}.git`;
+    try {
+      await navigator.clipboard.writeText(cmd);
+      setCopiedClone(true);
+      onNotify?.(`Copied clone command for ${repo.name}`, 'success');
+      window.setTimeout(() => setCopiedClone(false), 2200);
+    } catch {
+      onNotify?.('Clipboard unavailable — please copy manually', 'warning');
+    }
+  };
 
   const handleCreateIssue = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -133,6 +168,23 @@ export const GitHubRepoDrawer: React.FC<GitHubRepoDrawerProps> = ({
     }
   };
 
+  const homepageUrl = safeExternalUrl(repo?.homepage);
+  const daysSincePush = repo?.pushed_at
+    ? Math.max(0, Math.floor((Date.now() - new Date(repo.pushed_at).getTime()) / 86400000))
+    : 9999;
+
+  const qualityChecks = repo
+    ? [
+        { label: 'Description', ok: Boolean(repo.description && repo.description.trim().length >= 10) },
+        { label: 'Live homepage', ok: Boolean(homepageUrl) },
+        { label: 'Topics / tags', ok: (repo.topics ?? []).length > 0 },
+        { label: 'License', ok: Boolean(repo.license?.spdx_id || repo.license?.name) },
+        { label: 'Release published', ok: Boolean(details?.latestRelease) },
+        { label: 'Active (90d)', ok: daysSincePush <= 90 },
+      ]
+    : [];
+  const passedChecks = qualityChecks.filter((c) => c.ok).length;
+
   return (
     <AnimatePresence>
       {repo && (
@@ -150,55 +202,96 @@ export const GitHubRepoDrawer: React.FC<GitHubRepoDrawerProps> = ({
             exit={{ x: '100%' }}
             transition={{ type: 'spring', stiffness: 360, damping: 34 }}
             aria-label={`Inspect ${repo.name}`}
-            className="fixed inset-y-0 right-0 z-50 w-full max-w-xl bg-[#14141C] border-l border-white/[0.08] shadow-2xl flex flex-col"
+            className="fixed inset-y-0 right-0 z-50 w-full max-w-xl bg-[#13131B] border-l border-white/[0.08] shadow-2xl flex flex-col"
           >
             {/* Header */}
-            <div className="p-5 border-b border-white/[0.07] flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span
-                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${
-                      repo.private
-                        ? 'bg-amber-500/15 text-amber-200 border border-amber-400/25'
-                        : 'bg-emerald-500/15 text-emerald-200 border border-emerald-400/25'
-                    }`}
-                  >
-                    {repo.private ? <Lock className="h-2.5 w-2.5" /> : <Globe className="h-2.5 w-2.5" />}
-                    {repo.private ? 'Private' : 'Public'}
-                  </span>
-                  {repo.default_branch && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-white/[0.06] px-2.5 py-0.5 font-mono text-[10px] text-white/70">
-                      <GitBranch className="h-2.5 w-2.5" />
-                      {repo.default_branch}
+            <div className="p-5 border-b border-white/[0.07] space-y-3">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span
+                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${
+                        repo.private
+                          ? 'bg-amber-500/15 text-amber-200 border border-amber-400/25'
+                          : 'bg-emerald-500/15 text-emerald-200 border border-emerald-400/25'
+                      }`}
+                    >
+                      {repo.private ? <Lock className="h-2.5 w-2.5" /> : <Globe className="h-2.5 w-2.5" />}
+                      {repo.private ? 'Private' : 'Public'}
                     </span>
-                  )}
+                    {repo.archived && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-white/[0.06] px-2.5 py-0.5 text-[10px] font-semibold text-white/55">
+                        <Archive className="h-2.5 w-2.5" />
+                        Archived
+                      </span>
+                    )}
+                    {repo.default_branch && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-white/[0.06] px-2.5 py-0.5 font-mono text-[10px] text-white/70">
+                        <GitBranch className="h-2.5 w-2.5" />
+                        {repo.default_branch}
+                      </span>
+                    )}
+                    {(repo.license?.spdx_id || repo.license?.name) && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-sky-500/12 px-2.5 py-0.5 font-mono text-[10px] text-sky-200">
+                        <Scale className="h-2.5 w-2.5" />
+                        {repo.license?.spdx_id || repo.license?.name}
+                      </span>
+                    )}
+                  </div>
+                  <h3 className="mt-2 font-display text-lg font-bold text-white truncate">
+                    {repo.full_name}
+                  </h3>
+                  <p className="mt-0.5 text-xs text-white/55 leading-relaxed line-clamp-2">
+                    {repo.description || 'No description added on GitHub yet.'}
+                  </p>
                 </div>
-                <h3 className="mt-2 font-display text-lg font-bold text-white truncate">
-                  {repo.full_name}
-                </h3>
-                <p className="mt-0.5 text-xs text-white/55 line-clamp-2">
-                  {repo.description || 'No description on GitHub yet.'}
-                </p>
+
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyClone()}
+                    aria-label="Copy git clone command"
+                    title="Copy git clone command"
+                    className="neu-admin-btn inline-flex h-8 w-8 items-center justify-center rounded-full text-white/70 hover:text-white"
+                  >
+                    {copiedClone ? (
+                      <Check className="h-3.5 w-3.5 text-emerald-300" />
+                    ) : (
+                      <Copy className="h-3.5 w-3.5" />
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void loadDetails(repo, true)}
+                    disabled={loading}
+                    aria-label="Refresh repository details"
+                    className="neu-admin-btn inline-flex h-8 w-8 items-center justify-center rounded-full text-white/70 hover:text-white"
+                  >
+                    <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    aria-label="Close inspector"
+                    className="neu-admin-btn inline-flex h-8 w-8 items-center justify-center rounded-full text-white/70 hover:text-white"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
               </div>
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => void loadDetails(repo, true)}
-                  disabled={loading}
-                  aria-label="Refresh repository details"
-                  className="neu-admin-btn inline-flex h-8 w-8 items-center justify-center rounded-full text-white/70 hover:text-white"
-                >
-                  <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-                </button>
-                <button
-                  type="button"
-                  onClick={onClose}
-                  aria-label="Close inspector"
-                  className="neu-admin-btn inline-flex h-8 w-8 items-center justify-center rounded-full text-white/70 hover:text-white"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
+
+              {(repo.topics ?? []).length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {(repo.topics ?? []).slice(0, 8).map((topic) => (
+                    <span
+                      key={topic}
+                      className="rounded-md bg-white/[0.05] px-2 py-0.5 font-mono text-[10px] text-white/65"
+                    >
+                      {topic}
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
 
             {/* Sub-tabs */}
@@ -215,9 +308,9 @@ export const GitHubRepoDrawer: React.FC<GitHubRepoDrawerProps> = ({
                   key={id}
                   type="button"
                   onClick={() => setTab(id)}
-                  className={`rounded-full px-3 py-1.5 text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                  className={`rounded-full px-3.5 py-1.5 text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 ${
                     tab === id
-                      ? 'bg-white text-[#111116]'
+                      ? 'bg-white text-[#111116] shadow-sm'
                       : 'bg-white/[0.05] text-white/60 hover:text-white'
                   }`}
                 >
@@ -237,6 +330,7 @@ export const GitHubRepoDrawer: React.FC<GitHubRepoDrawerProps> = ({
 
               {tab === 'overview' && (
                 <div className="space-y-4">
+                  {/* Metric strip */}
                   <div className="grid grid-cols-3 gap-2.5">
                     <div className="neu-admin-inset rounded-xl p-3">
                       <span className="text-[10px] text-white/45 flex items-center gap-1">
@@ -264,6 +358,61 @@ export const GitHubRepoDrawer: React.FC<GitHubRepoDrawerProps> = ({
                     </div>
                   </div>
 
+                  {/* Quality / Top-Notch Readiness Checklist */}
+                  <div className="neu-admin-inset rounded-2xl p-4 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <h4 className="text-xs font-semibold text-white flex items-center gap-1.5">
+                        <Sparkles className="h-3.5 w-3.5 text-amber-300" />
+                        Repository Readiness
+                      </h4>
+                      <span
+                        className={`font-mono text-[11px] font-semibold ${
+                          passedChecks >= 5
+                            ? 'text-emerald-300'
+                            : passedChecks >= 3
+                              ? 'text-amber-200'
+                              : 'text-white/55'
+                        }`}
+                      >
+                        {passedChecks}/{qualityChecks.length}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      {qualityChecks.map((check) => (
+                        <div
+                          key={check.label}
+                          className="flex items-center gap-2 text-[11px]"
+                        >
+                          {check.ok ? (
+                            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
+                          ) : (
+                            <XCircle className="h-3.5 w-3.5 text-white/25 shrink-0" />
+                          )}
+                          <span className={check.ok ? 'text-white/85' : 'text-white/40'}>
+                            {check.label}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Quick Clone Snippet */}
+                  <div className="neu-admin-inset rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <Terminal className="h-3.5 w-3.5 text-white/40 shrink-0" />
+                      <code className="text-[11px] font-mono text-white/75 truncate">
+                        git clone {repo.html_url}.git
+                      </code>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyClone()}
+                      className="text-[10.5px] font-semibold text-[#7AA2FF] hover:text-white shrink-0"
+                    >
+                      {copiedClone ? 'Copied' : 'Copy'}
+                    </button>
+                  </div>
+
                   {/* Latest Release */}
                   <div className="neu-admin-inset rounded-2xl p-4 space-y-2.5">
                     <div className="flex items-center justify-between">
@@ -283,7 +432,7 @@ export const GitHubRepoDrawer: React.FC<GitHubRepoDrawerProps> = ({
                       )}
                     </div>
                     {loading && !details ? (
-                      <p className="text-xs text-white/40">Checking release assets…</p>
+                      <div className="h-10 rounded-xl bg-white/[0.04] animate-pulse" />
                     ) : details?.latestRelease ? (
                       <>
                         <p className="font-mono text-xs text-emerald-300">
@@ -326,7 +475,7 @@ export const GitHubRepoDrawer: React.FC<GitHubRepoDrawerProps> = ({
                       Branches
                     </h4>
                     {loading && !details ? (
-                      <p className="text-xs text-white/40">Loading branches…</p>
+                      <div className="h-8 rounded-xl bg-white/[0.04] animate-pulse" />
                     ) : details && details.branches.length > 0 ? (
                       <div className="flex flex-wrap gap-1.5">
                         {details.branches.map((b) => (
@@ -349,7 +498,11 @@ export const GitHubRepoDrawer: React.FC<GitHubRepoDrawerProps> = ({
               {tab === 'commits' && (
                 <div className="space-y-2">
                   {loading && !details ? (
-                    <p className="text-xs text-white/45">Loading recent commits…</p>
+                    <div className="space-y-2">
+                      {[1, 2, 3].map((n) => (
+                        <div key={n} className="h-14 rounded-xl bg-white/[0.04] animate-pulse" />
+                      ))}
+                    </div>
                   ) : details && details.commits.length > 0 ? (
                     details.commits.map((c) => (
                       <a
@@ -357,7 +510,7 @@ export const GitHubRepoDrawer: React.FC<GitHubRepoDrawerProps> = ({
                         href={c.url}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="block neu-admin-inset rounded-xl p-3 hover:bg-white/[0.04] transition-colors"
+                        className="block neu-admin-inset rounded-xl p-3.5 hover:bg-white/[0.04] transition-colors"
                       >
                         <div className="flex items-start justify-between gap-2">
                           <p className="text-xs text-white/90 font-medium leading-snug">
@@ -374,7 +527,7 @@ export const GitHubRepoDrawer: React.FC<GitHubRepoDrawerProps> = ({
                       </a>
                     ))
                   ) : (
-                    <p className="text-xs text-white/45 py-6 text-center">No recent commits found.</p>
+                    <p className="text-xs text-white/45 py-8 text-center">No recent commits found.</p>
                   )}
                 </div>
               )}
@@ -382,7 +535,11 @@ export const GitHubRepoDrawer: React.FC<GitHubRepoDrawerProps> = ({
               {tab === 'workflows' && (
                 <div className="space-y-2">
                   {loading && !details ? (
-                    <p className="text-xs text-white/45">Loading GitHub Actions runs…</p>
+                    <div className="space-y-2">
+                      {[1, 2].map((n) => (
+                        <div key={n} className="h-14 rounded-xl bg-white/[0.04] animate-pulse" />
+                      ))}
+                    </div>
                   ) : details && details.workflows.length > 0 ? (
                     details.workflows.map((w) => {
                       const ok = w.conclusion === 'success';
@@ -393,7 +550,7 @@ export const GitHubRepoDrawer: React.FC<GitHubRepoDrawerProps> = ({
                           href={w.url}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="flex items-center justify-between gap-3 neu-admin-inset rounded-xl p-3 hover:bg-white/[0.04] transition-colors"
+                          className="flex items-center justify-between gap-3 neu-admin-inset rounded-xl p-3.5 hover:bg-white/[0.04] transition-colors"
                         >
                           <div className="min-w-0">
                             <p className="text-xs font-semibold text-white truncate flex items-center gap-1.5">
@@ -421,7 +578,7 @@ export const GitHubRepoDrawer: React.FC<GitHubRepoDrawerProps> = ({
                       );
                     })
                   ) : (
-                    <div className="py-8 text-center">
+                    <div className="py-10 text-center">
                       <PlayCircle className="h-7 w-7 mx-auto text-white/25 mb-2" />
                       <p className="text-xs text-white/55">No GitHub Actions runs detected yet.</p>
                     </div>
@@ -433,7 +590,7 @@ export const GitHubRepoDrawer: React.FC<GitHubRepoDrawerProps> = ({
                 <form onSubmit={handleCreateIssue} className="space-y-3.5">
                   {!tokenConnected && (
                     <div className="rounded-xl border border-amber-400/25 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-200">
-                      Read-only public mode: configure <span className="font-mono">GITHUB_TOKEN</span> in Settings → Secrets to open issues directly from this dashboard.
+                      Read-only mode: configure <span className="font-mono">GITHUB_TOKEN</span> in your server environment to open issues directly from this dashboard.
                     </div>
                   )}
 
@@ -511,18 +668,29 @@ export const GitHubRepoDrawer: React.FC<GitHubRepoDrawerProps> = ({
               <button
                 type="button"
                 onClick={() => onImportRepo(repo)}
-                className="neu-admin-btn-primary flex-1 h-9 rounded-full text-xs font-semibold text-white inline-flex items-center justify-center gap-1.5"
+                className="neu-admin-btn-primary flex-1 h-9 rounded-full text-xs font-semibold text-white inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
               >
                 <Download className="h-3.5 w-3.5" />
                 <span>Import to Portfolio</span>
               </button>
+              {homepageUrl && (
+                <a
+                  href={homepageUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="neu-admin-btn h-9 px-3.5 rounded-full text-xs font-semibold text-sky-200 hover:text-white inline-flex items-center gap-1.5 whitespace-nowrap"
+                >
+                  <Globe className="h-3.5 w-3.5" />
+                  <span>Live</span>
+                </a>
+              )}
               <a
                 href={repo.html_url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="neu-admin-btn h-9 px-4 rounded-full text-xs font-semibold text-white/85 hover:text-white inline-flex items-center gap-1.5"
+                className="neu-admin-btn h-9 px-3.5 rounded-full text-xs font-semibold text-white/85 hover:text-white inline-flex items-center gap-1.5 whitespace-nowrap"
               >
-                <span>Open GitHub</span>
+                <span>GitHub</span>
                 <ExternalLink className="h-3.5 w-3.5" />
               </a>
             </div>
