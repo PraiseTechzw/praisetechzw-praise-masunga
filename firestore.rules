@@ -413,7 +413,7 @@ service cloud.firestore {
     // Managed portfolio projects — public reads published only; admin manages all
     match /managedProjects/{projectId} {
       allow get: if isValidId(projectId) && (existing().published == true || isAdmin());
-      allow list: if resource.data.published == true || isAdmin();
+      allow list: if isAdmin();
       allow create: if isValidId(projectId)
         && isAdmin()
         && isValidManagedProject(incoming())
