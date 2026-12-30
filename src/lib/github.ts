@@ -34,18 +34,153 @@ export interface GitHubRepo {
   pushed_at: string;
 }
 
+export interface GitHubRateLimit {
+  remaining: number;
+  limit: number;
+  resetAtMs: number;
+}
+
+export interface GitHubConnectedAccount {
+  login: string;
+  name: string | null;
+  avatar_url: string;
+  html_url: string;
+  public_repos: number;
+  private_repos: number;
+  plan: string;
+}
+
+export interface AppConnectionsMeta {
+  githubProxy: boolean;
+  githubTokenConfigured: boolean;
+  firebaseConfigured: boolean;
+  firebaseSource: 'config_file' | 'env' | 'none';
+  geminiConfigured: boolean;
+}
+
 export interface GitHubProxyStatus {
   configured: boolean;
   mode: 'authenticated' | 'public';
-  rateLimit: { remaining: number; limit: number; resetAtMs: number } | null;
+  tokenType?: 'classic' | 'fine_grained' | 'none';
+  tokenValid?: boolean | null;
+  tokenError?: string | null;
+  scopes?: string[];
+  canAccessPrivateRepos?: boolean;
+  connectedAccount?: GitHubConnectedAccount | null;
+  rateLimit: GitHubRateLimit | null;
+  latencyMs?: number | null;
+  cacheEntries?: number;
+  lastSyncAtMs?: number | null;
+  checkedAtMs?: number;
+  connections?: AppConnectionsMeta;
 }
 
-export async function fetchGitHubProxyStatus(): Promise<GitHubProxyStatus | null> {
+export interface GitHubOwnerOption {
+  login: string;
+  type: 'user' | 'org';
+  avatar_url: string;
+  description: string;
+}
+
+export interface GitHubRepoDetails {
+  owner: string;
+  repo: string;
+  commits: Array<{ sha: string; message: string; author: string; date: string; url: string }>;
+  branches: Array<{ name: string; protected: boolean }>;
+  latestRelease: {
+    tag_name: string;
+    name: string;
+    html_url: string;
+    published_at: string;
+    assets: GitHubReleaseAsset[];
+  } | null;
+  workflows: Array<{
+    id: number;
+    name: string;
+    status: string;
+    conclusion: string | null;
+    branch: string;
+    url: string;
+    updated_at: string;
+  }>;
+  fetchedAtMs: number;
+  fromCache?: boolean;
+  rateLimit?: GitHubRateLimit | null;
+}
+
+export interface GitHubPreferences {
+  visibilityFilter: 'all' | 'public' | 'private';
+  sortBy: 'updated' | 'stars' | 'issues' | 'name';
+  includeForks: boolean;
+  includeArchived: boolean;
+  autoRefreshMinutes: 0 | 5 | 15 | 30;
+  releaseChannel: 'stable' | 'all';
+  defaultIssueLabel: string;
+}
+
+export const DEFAULT_GITHUB_PREFERENCES: GitHubPreferences = {
+  visibilityFilter: 'all',
+  sortBy: 'updated',
+  includeForks: false,
+  includeArchived: true,
+  autoRefreshMinutes: 0,
+  releaseChannel: 'stable',
+  defaultIssueLabel: 'enhancement',
+};
+
+const GITHUB_PREFS_KEY = 'praisetechzw-gh-preferences';
+
+export function readGitHubPreferences(): GitHubPreferences {
+  if (typeof window === 'undefined') return DEFAULT_GITHUB_PREFERENCES;
+  try {
+    const raw = window.localStorage.getItem(GITHUB_PREFS_KEY);
+    if (!raw) return DEFAULT_GITHUB_PREFERENCES;
+    const parsed = JSON.parse(raw) as Partial<GitHubPreferences>;
+    return {
+      visibilityFilter:
+        parsed.visibilityFilter === 'public' || parsed.visibilityFilter === 'private'
+          ? parsed.visibilityFilter
+          : 'all',
+      sortBy:
+        parsed.sortBy === 'stars' || parsed.sortBy === 'issues' || parsed.sortBy === 'name'
+          ? parsed.sortBy
+          : 'updated',
+      includeForks: Boolean(parsed.includeForks),
+      includeArchived: parsed.includeArchived !== false,
+      autoRefreshMinutes:
+        parsed.autoRefreshMinutes === 5 ||
+        parsed.autoRefreshMinutes === 15 ||
+        parsed.autoRefreshMinutes === 30
+          ? parsed.autoRefreshMinutes
+          : 0,
+      releaseChannel: parsed.releaseChannel === 'all' ? 'all' : 'stable',
+      defaultIssueLabel:
+        typeof parsed.defaultIssueLabel === 'string'
+          ? parsed.defaultIssueLabel.trim().slice(0, 40)
+          : 'enhancement',
+    };
+  } catch {
+    return DEFAULT_GITHUB_PREFERENCES;
+  }
+}
+
+export function saveGitHubPreferences(prefs: GitHubPreferences): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(GITHUB_PREFS_KEY, JSON.stringify(prefs));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export async function fetchGitHubProxyStatus(verify = false): Promise<GitHubProxyStatus | null> {
   if (typeof window === 'undefined' || (typeof navigator !== 'undefined' && !navigator.onLine)) {
     return null;
   }
   try {
-    const res = await fetch('/api/github/status', { headers: { Accept: 'application/json' } });
+    const res = await fetch(`/api/github/status${verify ? '?verify=1' : ''}`, {
+      headers: { Accept: 'application/json' },
+    });
     if (!res.ok) return null;
     const data = (await res.json()) as GitHubProxyStatus;
     if (typeof data?.configured === 'boolean') return data;
@@ -53,6 +188,77 @@ export async function fetchGitHubProxyStatus(): Promise<GitHubProxyStatus | null
   } catch {
     return null;
   }
+}
+
+export async function clearGitHubServerCache(): Promise<{ ok: boolean; cleared: number }> {
+  const res = await fetch('/api/github/cache/clear', {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'X-Requested-With': 'PraiseTechzw' },
+  });
+  if (!res.ok) {
+    throw new Error('Could not clear server GitHub cache.');
+  }
+  return (await res.json()) as { ok: boolean; cleared: number };
+}
+
+export async function fetchGitHubOwners(): Promise<GitHubOwnerOption[]> {
+  if (typeof window === 'undefined') return [];
+  try {
+    const res = await fetch('/api/github/orgs', { headers: { Accept: 'application/json' } });
+    if (!res.ok) return [];
+    const data = (await res.json()) as { owners?: GitHubOwnerOption[] };
+    return Array.isArray(data.owners) ? data.owners : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function fetchGitHubRepoDetails(
+  owner: string,
+  repo: string,
+  force = false
+): Promise<GitHubRepoDetails> {
+  const res = await fetch(
+    `/api/github/repo-details?owner=${encodeURIComponent(owner)}&repo=${encodeURIComponent(repo)}${force ? '&force=1' : ''}`,
+    { headers: { Accept: 'application/json' } }
+  );
+  if (!res.ok) {
+    const err = (await res.json().catch(() => null)) as { error?: string } | null;
+    throw new Error(err?.error || 'Could not load repository details.');
+  }
+  return (await res.json()) as GitHubRepoDetails;
+}
+
+export async function createGitHubIssue(input: {
+  owner: string;
+  repo: string;
+  title: string;
+  body?: string;
+  labels?: string[];
+}): Promise<{ number: number; title: string; html_url: string }> {
+  const res = await fetch('/api/github/issues', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      'X-Requested-With': 'PraiseTechzw',
+    },
+    body: JSON.stringify(input),
+  });
+  const payload = (await res.json().catch(() => ({}))) as {
+    number?: number;
+    title?: string;
+    html_url?: string;
+    error?: string;
+  };
+  if (!res.ok) {
+    throw new Error(payload.error || 'Could not create GitHub issue.');
+  }
+  return {
+    number: Number(payload.number || 0),
+    title: String(payload.title || input.title),
+    html_url: String(payload.html_url || ''),
+  };
 }
 
 export interface GitHubSnapshot {
@@ -65,7 +271,7 @@ export interface GitHubSnapshot {
   fromCache?: boolean;
   includesPrivate?: boolean;
   proxyMode?: 'authenticated' | 'token_public' | 'public';
-  rateLimit?: { remaining: number; limit: number; resetAtMs: number } | null;
+  rateLimit?: GitHubRateLimit | null;
 }
 
 const GITHUB_CACHE_PREFIX = 'praisetechzw-gh-cache:';
@@ -73,14 +279,15 @@ const CACHE_TTL_MS = 10 * 60 * 1000;
 
 export async function fetchGitHubSnapshot(
   rawUsername: string,
-  forceRefresh = false
+  forceRefresh = false,
+  includeForks = false
 ): Promise<GitHubSnapshot> {
   const username = rawUsername.trim().replace(/^@/, '').replace(/[^a-zA-Z0-9-]/g, '');
   if (!username) {
     throw new Error('Enter a valid GitHub username.');
   }
 
-  const cacheKey = `${GITHUB_CACHE_PREFIX}${username.toLowerCase()}`;
+  const cacheKey = `${GITHUB_CACHE_PREFIX}${username.toLowerCase()}:forks=${includeForks ? '1' : '0'}`;
   let staleSnapshot: GitHubSnapshot | null = null;
   if (typeof window !== 'undefined') {
     try {
@@ -103,11 +310,11 @@ export async function fetchGitHubSnapshot(
     return staleSnapshot;
   }
 
-  // Prefer server-side proxy (supports private repos when GITHUB_TOKEN is set and shields rate limits)
+  // Prefer server-side proxy (supports private repos & orgs when GITHUB_TOKEN is set and shields rate limits)
   if (typeof window !== 'undefined') {
     try {
       const proxyRes = await fetch(
-        `/api/github/snapshot?username=${encodeURIComponent(username)}${forceRefresh ? '&force=1' : ''}`,
+        `/api/github/snapshot?username=${encodeURIComponent(username)}${forceRefresh ? '&force=1' : ''}${includeForks ? '&includeForks=1' : ''}`,
         { headers: { Accept: 'application/json' } }
       );
       if (proxyRes.ok) {
@@ -120,8 +327,14 @@ export async function fetchGitHubSnapshot(
           }
           return snapshot;
         }
+      } else if (proxyRes.status === 404) {
+        const err = (await proxyRes.json().catch(() => null)) as { error?: string } | null;
+        throw new Error(err?.error || `GitHub user "@${username}" was not found.`);
       }
-    } catch {
+    } catch (err) {
+      if (err instanceof Error && err.message.includes('not found')) {
+        throw err;
+      }
       // Fall through to direct public GitHub API when server proxy is unavailable
     }
   }

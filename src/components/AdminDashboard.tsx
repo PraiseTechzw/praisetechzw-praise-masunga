@@ -302,13 +302,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
     [showToast]
   );
 
-  const loadGitHub = useCallback(async (overrideUser?: string, force = false) => {
+  const loadGitHub = useCallback(async (overrideUser?: string, force = false, includeForks = false) => {
     const target = (overrideUser ?? siteSettings.githubUsername ?? 'PraiseTechzw').trim();
     if (!target) return;
     setGhLoading(true);
     setGhError(null);
     try {
-      const snap = await fetchGitHubSnapshot(target, force);
+      const snap = await fetchGitHubSnapshot(target, force, includeForks);
       setGhSnapshot(snap);
     } catch (err) {
       setGhError(err instanceof Error ? err.message : 'Unable to fetch GitHub data.');
@@ -2377,12 +2377,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onExit }) => {
             snapshot={ghSnapshot}
             loading={ghLoading}
             error={ghError}
-            onRefresh={(override) => void loadGitHub(override, true)}
+            onRefresh={(override, includeForks) => void loadGitHub(override, true, includeForks)}
             onImportRepo={handleImportGitHubRepo}
             importedRepoUrls={importedRepoUrls}
             onUpdateUsername={async (nextUsername) => {
               await handleSaveSettings({ ...siteSettings, githubUsername: nextUsername });
             }}
+            onNotify={notify}
           />
         )}
 

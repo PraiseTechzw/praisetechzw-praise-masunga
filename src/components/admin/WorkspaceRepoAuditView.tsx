@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   RefreshCw,
@@ -16,8 +16,14 @@ import {
   Clock,
   ShieldAlert,
   Sparkles,
+  ShieldCheck,
 } from 'lucide-react';
-import { GitHubAuditSummary, GitHubRepoAuditItem } from '../../lib/github';
+import {
+  GitHubAuditSummary,
+  GitHubProxyStatus,
+  GitHubRepoAuditItem,
+  fetchGitHubProxyStatus,
+} from '../../lib/github';
 import { WorkspaceProject, TaskKind } from '../../lib/workspaceData';
 
 interface WorkspaceRepoAuditViewProps {
@@ -57,6 +63,17 @@ export const WorkspaceRepoAuditView: React.FC<WorkspaceRepoAuditViewProps> = ({
   const [filter, setFilter] = useState<AuditFilter>('all');
   const [query, setQuery] = useState('');
   const [busySlug, setBusySlug] = useState<string | null>(null);
+  const [proxyStatus, setProxyStatus] = useState<GitHubProxyStatus | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetchGitHubProxyStatus(false).then((st) => {
+      if (active) setProxyStatus(st);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const trackedSlugs = useMemo(
     () =>
@@ -145,13 +162,25 @@ export const WorkspaceRepoAuditView: React.FC<WorkspaceRepoAuditViewProps> = ({
         </div>
       </div>
 
-      {/* Private Repos Honest Notice */}
+      {/* Private Repos Live Proxy Status */}
       <div className="neu-admin-inset rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 border border-white/[0.05]">
         <div className="flex items-start gap-2.5 text-xs text-white/70">
-          <Lock className="h-4 w-4 text-amber-300 shrink-0 mt-0.5" aria-hidden="true" />
+          {proxyStatus?.configured ? (
+            <ShieldCheck className="h-4 w-4 text-emerald-400 shrink-0 mt-0.5" aria-hidden="true" />
+          ) : (
+            <Lock className="h-4 w-4 text-amber-300 shrink-0 mt-0.5" aria-hidden="true" />
+          )}
           <span>
-            <strong className="text-white">Public repos</strong> scan automatically from GitHub right here.{' '}
-            <strong className="text-white">Private repos</strong> ({privateTrackedCount} tracked) are never exposed via browser API keys—add them manually with visibility <span className="font-mono text-amber-200">Private Repo</span> (or wire a server-side <span className="font-mono text-white/80">GITHUB_TOKEN</span> route later for auto-sync).
+            {proxyStatus?.configured ? (
+              <>
+                <strong className="text-emerald-300">Authenticated server proxy active:</strong> both public and private repos sync automatically via <span className="font-mono text-white/85">/api/github/*</span> ({privateTrackedCount} private tracked). Use the <strong>GitHub</strong> tab to verify token scopes or switch orgs.
+              </>
+            ) : (
+              <>
+                <strong className="text-white">Public repos</strong> scan automatically via the server proxy.{' '}
+                <strong className="text-white">Private repos</strong> ({privateTrackedCount} tracked) are never exposed in the browser—set <span className="font-mono text-amber-200">GITHUB_TOKEN</span> in Settings → Secrets to enable automatic private repo syncing, or verify status in the <strong>GitHub</strong> tab.
+              </>
+            )}
           </span>
         </div>
       </div>

@@ -274,13 +274,28 @@ export const WorkspaceSprintsView: React.FC<WorkspaceSprintsViewProps> = ({
       )}
 
       {sortedSprints.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-white/[0.12] bg-white/[0.02] p-8 text-center">
-          <Timer className="h-8 w-8 mx-auto text-white/25 mb-2" />
-          <p className="text-sm font-semibold text-white/80">No sprint cycles yet</p>
-          <p className="text-xs text-white/45 mt-1 max-w-sm mx-auto">
-            Create your first sprint to bundle active tasks, target a release milestone, and draft
-            public changelog updates with one click.
-          </p>
+        <div className="rounded-2xl border border-dashed border-white/[0.12] bg-white/[0.02] p-8 text-center space-y-3">
+          <Timer className="h-8 w-8 mx-auto text-violet-300/70" />
+          <div>
+            <p className="text-sm font-semibold text-white/90">No sprint cycles yet</p>
+            <p className="text-xs text-white/50 mt-1 max-w-md mx-auto">
+              Create your first sprint to unlock the live Recharts burndown curve, sprint velocity
+              bars, and milestone completion tracking.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              if (!name) setName('Sprint 01 — Launch Focus');
+              if (!milestoneTag) setMilestoneTag('v1.0');
+              if (!goal) setGoal('Ship top priority tasks and validate release readiness.');
+              setCreating(true);
+            }}
+            className="inline-flex items-center gap-1.5 rounded-full bg-violet-600 hover:bg-violet-500 px-4 py-2 text-xs font-semibold text-white transition-colors"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            <span>Start First Sprint</span>
+          </button>
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
