@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   ArrowRight,
@@ -535,23 +536,25 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
         </div>
       </div>
 
-      {/* Fullscreen High-Resolution Website Preview Lightbox */}
-      <AnimatePresence>
-        {previewSite && previewSite.coverImage && (
-          <motion.div
-            role="dialog"
-            aria-modal="true"
-            aria-label={`${previewSite.name} high-resolution preview`}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
-            onClick={() => {
-              playClose();
-              setPreviewSite(null);
-            }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-[#060312]/80 p-4 sm:p-8 backdrop-blur-2xl backdrop-saturate-150"
-          >
+      {/* Fullscreen High-Resolution Website Preview Lightbox (portaled above Navbar) */}
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <AnimatePresence>
+            {previewSite && previewSite.coverImage && (
+              <motion.div
+                role="dialog"
+                aria-modal="true"
+                aria-label={`${previewSite.name} high-resolution preview`}
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.2 }}
+                onClick={() => {
+                  playClose();
+                  setPreviewSite(null);
+                }}
+                className="fixed inset-0 z-[9990] flex items-center justify-center bg-[#060312]/85 p-3 sm:p-8 backdrop-blur-2xl backdrop-saturate-150"
+              >
             <motion.div
               initial={{ opacity: 0, scale: 0.94, y: 14 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -618,13 +621,16 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
               </div>
             </motion.div>
           </motion.div>
+            )}
+          </AnimatePresence>,
+          document.body
         )}
-      </AnimatePresence>
 
       {/* Interactive 3D Skill Tree Modal */}
       <SkillTreeModal
         open={skillTreeOpen}
         initialTech={skillTreeTech}
+        projects={allProjects}
         onClose={() => setSkillTreeOpen(false)}
         onSelectProject={onSelectProject}
         onFilterByTech={(techName) => {
