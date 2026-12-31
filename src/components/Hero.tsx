@@ -5,6 +5,7 @@ import {
   ArrowUpRight,
   Github,
   Layers,
+  MapPin,
   Sun,
   Moon,
   Volume2,
@@ -13,6 +14,7 @@ import {
 import { MagneticWrap } from './MagneticWrap';
 import { LiquidButton } from './LiquidButton';
 import { SocialIcon } from './SocialIcons';
+import { GitHubActivityCard } from './GitHubActivityCard';
 import { Tooltip } from './Tooltip';
 import { CONTACT_WHATSAPP_DISPLAY, CONTACT_WHATSAPP_URL } from '../data/portfolio';
 import { playPress, playSwitch, playTick } from '../utils/sound';
@@ -84,24 +86,33 @@ export const Hero: React.FC<HeroProps> = ({
           transition={{ duration: 0.45, ease: EASE_OUT_EXPO }}
           className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3"
         >
-          {/* Left: Availability & Location */}
-          <div className="inline-flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] font-medium text-[#464264] dark:text-[#C5BFDF]">
+          {/* Left: Polished Availability & Location Rail */}
+          <a
+            href="#about"
+            onClick={() => playTick()}
+            className="group inline-flex min-h-[40px] flex-wrap items-center gap-x-2.5 gap-y-1 rounded-full border border-[var(--hairline)] bg-white/80 dark:bg-[#181230]/82 px-3.5 py-1.5 text-[12.5px] font-medium text-[#464264] dark:text-[#C5BFDF] backdrop-blur-md shadow-[0_6px_18px_rgba(20,16,44,0.06),inset_0_1px_0_rgba(255,255,255,0.75)] dark:shadow-[0_8px_22px_rgba(2,1,12,0.48),inset_0_1px_0_rgba(255,255,255,0.06)] transition-colors hover:border-[#6D28D9]/40 dark:hover:border-[#A78BFA]/45"
+          >
+            <span className="inline-flex items-center gap-2 whitespace-nowrap">
+              <span
+                className={`inline-flex h-2 w-2 shrink-0 rounded-full ${
+                  acceptingProjects ? 'bg-emerald-500' : 'bg-amber-500'
+                }`}
+                aria-hidden="true"
+              />
+              <span className="font-semibold text-[#1B143B] dark:text-white">
+                {availabilityText}
+              </span>
+            </span>
             <span
-              className={`inline-flex h-2 w-2 shrink-0 rounded-full ${
-                acceptingProjects ? 'bg-emerald-500' : 'bg-amber-500'
-              }`}
+              className="hidden sm:inline-block h-3.5 w-px bg-[var(--hairline)] shrink-0"
               aria-hidden="true"
             />
-            <span className="font-semibold text-[#23184E] dark:text-white whitespace-nowrap">
-              {availabilityText}
+            <span className="inline-flex items-center gap-1 text-[var(--ink-muted)] group-hover:text-[#5B21B6] dark:group-hover:text-[#C4B5FD] transition-colors whitespace-nowrap">
+              <MapPin className="h-3.5 w-3.5 text-[#EA580C] dark:text-[#FB923C] shrink-0" aria-hidden="true" />
+              <span className="sm:hidden">Chinhoyi, ZW</span>
+              <span className="hidden sm:inline">Chinhoyi, ZW &amp; remote</span>
             </span>
-            <span className="hidden sm:inline text-[var(--ink-muted)]" aria-hidden="true">
-              ·
-            </span>
-            <span className="hidden sm:inline text-[var(--ink-muted)] whitespace-nowrap">
-              Chinhoyi, ZW &amp; remote
-            </span>
-          </div>
+          </a>
 
           {/* Right: Floating WhatsApp Pulse Badge + Control Dock */}
           <div className="flex flex-wrap items-center gap-3 shrink-0">
@@ -148,7 +159,7 @@ export const Hero: React.FC<HeroProps> = ({
             </Tooltip>
 
             {/* Recessed Tactile Control Dock (Instant Sound & Theme Switches) */}
-            <div className="neu-inset-sm inline-flex items-center gap-2 rounded-full px-2 py-1.5">
+            <div className="neu-inset-sm inline-flex h-10 items-center gap-2 rounded-full px-2">
             <Tooltip
               content={soundOn ? 'Turn off tactile click sounds' : 'Turn on tactile click sounds'}
               position="bottom"
@@ -378,6 +389,9 @@ export const Hero: React.FC<HeroProps> = ({
             </motion.div>
           )}
         </div>
+
+        {/* Interactive Live GitHub Activity Strip */}
+        <GitHubActivityCard username="PraiseTechzw" />
       </div>
     </section>
   );

@@ -919,6 +919,181 @@ apiApp.get('/api/github/audit', async (req: Request, res: Response) => {
   }
 });
 
+apiApp.get('/api/github/events', async (req: Request, res: Response) => {
+  const username = String(req.query.username || 'PraiseTechzw').trim();
+  const force = req.query.force === '1';
+
+  if (!isValidOwner(username)) {
+    res.status(400).json({ error: 'Invalid GitHub username.' });
+    return;
+  }
+
+  const cacheKey = `events:${username.toLowerCase()}`;
+  if (!force) {
+    const hit = readCache<Record<string, unknown>>(cacheKey);
+    if (hit) {
+      res.json({ ...hit, fromCache: true });
+      return;
+    }
+  }
+
+  try {
+    const encodedUser = encodeURIComponent(username);
+    const [eventsRes, userRes, reposRes] = await Promise.all([
+      githubFetchJson(`/users/${encodedUser}/events/public?per_page=30`),
+      githubFetchJson(`/users/${encodedUser}`),
+      githubFetchJson(`/users/${encodedUser}/repos?sort=pushed&per_page=6&type=owner`),
+    ]);
+
+    if (!eventsRes.ok && !userRes.ok && !reposRes.ok) {
+      res.status(eventsRes.status === 403 ? 429 : 502).json({
+        error: 'Unable to fetch public GitHub activity.',
+      });
+      return;
+    }
+
+    const rawEvents = Array.isArray(eventsRes.data)
+      ? (eventsRes.data as Array<Record<string, unknown>>)
+      : [];
+
+    const events = rawEvents
+      .filter((ev) => ev && ev.public !== false)
+      .slice(0, 20)
+      .map((ev) => {
+        const type = String(ev.type || 'Event');
+        const repoObj = (ev.repo || {}) as Record<string, unknown>;
+        const repoFull = String(repoObj.name || '');
+        const repoShort = repoFull.includes('/') ? repoFull.split('/').slice(1).join('/') : repoFull;
+        const payload = (ev.payload || {}) as Record<string, unknown>;
+        const createdAt = String(ev.created_at || '');
+        const repoUrl = repoFull ? `https://github.com/${repoFull}` : '';
+
+        let kind: 'commit' | 'release' | 'repo' | 'pr' | 'star' | 'other' = 'other';
+        let title = '';
+        let detail = '';
+        let url = repoUrl;
+        let commitCount = 0;
+
+        if (type === 'PushEvent') {
+          kind = 'commit';
+          const commits = Array.isArray(payload.commits)
+            ? (payload.commits as Array<Record<string, unknown>>)
+            : [];
+          commitCount = Number(payload.size || commits.length || 0);
+          const ref = String(payload.ref || '').replace(/^refs\/heads\//, '');
+          const latest = commits.length > 0 ? commits[commits.length - 1] : null;
+          const msg = latest ? String(latest.message || '').split('\n')[0].trim() : '';
+          const sha = latest ? String(latest.sha || '').slice(0, 7) : '';
+          title = msg || (commitCount > 0 ? `Pushed ${commitCount} commit${commitCount === 1 ? '' : 's'}` : 'Pushed updates');
+          detail = [ref ? `branch ${ref}` : '', commitCount > 1 ? `${commitCount} commits` : '', sha].filter(Boolean).join(' · ');
+          if (repoFull && latest?.sha) {
+            url = `https://github.com/${repoFull}/commit/${encodeURIComponent(String(latest.sha))}`;
+          }
+        } else if (type === 'ReleaseEvent') {
+          kind = 'release';
+          const rel = (payload.release || {}) as Record<string, unknown>;
+          const tag = String(rel.tag_name || '');
+          const relName = String(rel.name || tag || 'New release');
+          title = `Released ${relName}`;
+          detail = String(payload.action || 'published');
+          url = isSafeHttpUrl(rel.html_url) || repoUrl;
+        } else if (type === 'CreateEvent') {
+          kind = 'repo';
+          const refType = String(payload.ref_type || 'repository');
+          const refName = String(payload.ref || '');
+          title =
+            refType === 'repository'
+              ? `Created repository ${repoShort}`
+              : refType === 'tag'
+                ? `Tagged ${refName}`
+                : `Created branch ${refName}`;
+          detail = refType;
+        } else if (type === 'PullRequestEvent') {
+          kind = 'pr';
+          const pr = (payload.pull_request || {}) as Record<string, unknown>;
+          const action = String(payload.action || 'updated');
+          const prTitle = String(pr.title || 'pull request');
+          title = `${action.charAt(0).toUpperCase() + action.slice(1)} PR: ${prTitle}`;
+          detail = pr.merged ? 'merged' : action;
+          url = isSafeHttpUrl(pr.html_url) || repoUrl;
+        } else if (type === 'IssuesEvent') {
+          kind = 'pr';
+          const issue = (payload.issue || {}) as Record<string, unknown>;
+          const action = String(payload.action || 'updated');
+          title = `${action.charAt(0).toUpperCase() + action.slice(1)} issue: ${String(issue.title || '')}`;
+          detail = 'issue';
+          url = isSafeHttpUrl(issue.html_url) || repoUrl;
+        } else if (type === 'WatchEvent') {
+          kind = 'star';
+          title = `Starred ${repoShort}`;
+          detail = 'star';
+        } else if (type === 'ForkEvent') {
+          kind = 'repo';
+          title = `Forked ${repoShort}`;
+          detail = 'fork';
+        } else {
+          title = `Activity on ${repoShort}`;
+          detail = type.replace(/Event$/, '').toLowerCase();
+        }
+
+        return {
+          id: String(ev.id || `${type}-${createdAt}-${repoShort}`),
+          kind,
+          repo: repoShort,
+          repoFull,
+          title,
+          detail,
+          url: isSafeHttpUrl(url) || repoUrl,
+          createdAt,
+          commitCount,
+        };
+      });
+
+    const userObj = (userRes.ok && userRes.data ? userRes.data : null) as Record<string, unknown> | null;
+    const rawRepos =
+      reposRes.ok && Array.isArray(reposRes.data)
+        ? (reposRes.data as Array<Record<string, unknown>>)
+        : [];
+
+    const repos = rawRepos
+      .filter((r) => r && !r.private && !r.archived)
+      .slice(0, 6)
+      .map((r) => ({
+        name: String(r.name || ''),
+        fullName: String(r.full_name || ''),
+        description: String(r.description || ''),
+        language: String(r.language || ''),
+        stars: Number(r.stargazers_count || 0),
+        forks: Number(r.forks_count || 0),
+        pushedAt: String(r.pushed_at || ''),
+        url: isSafeHttpUrl(r.html_url) || '',
+        homepage: isSafeHttpUrl(r.homepage) || '',
+      }));
+
+    const result = {
+      username,
+      profile: userObj
+        ? {
+            login: String(userObj.login || username),
+            name: String(userObj.name || username),
+            avatarUrl: isSafeHttpUrl(userObj.avatar_url) || '',
+            htmlUrl: isSafeHttpUrl(userObj.html_url) || `https://github.com/${username}`,
+            publicRepos: Number(userObj.public_repos || 0),
+            followers: Number(userObj.followers || 0),
+          }
+        : null,
+      repos,
+      events,
+      fetchedAtMs: Date.now(),
+    };
+
+    writeCache(cacheKey, result, DETAILS_TTL_MS);
+    res.json(result);
+  } catch {
+    res.status(502).json({ error: 'Public GitHub activity lookup failed.' });
+  }
+});
+
 apiApp.use('/api', (_req: Request, res: Response) => {
   res.status(404).json({ error: 'API route not found.' });
 });
