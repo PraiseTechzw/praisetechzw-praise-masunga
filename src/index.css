@@ -773,6 +773,27 @@
   transform-style: preserve-3d;
 }
 
+/* Subtle editorial marquee ribbon (compositor-only, pauses on hover) */
+@keyframes about-marquee {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.about-marquee-track {
+  display: flex;
+  width: max-content;
+  animation: about-marquee 34s linear infinite;
+  will-change: transform;
+}
+
+.about-marquee-wrap:hover .about-marquee-track {
+  animation-play-state: paused;
+}
+
 /* Respect reduced motion */
 @media (prefers-reduced-motion: reduce) {
   html {
