@@ -16,6 +16,7 @@ import { ConsentManager } from './components/ConsentManager';
 import { ToastProvider, useToast } from './components/FeedbackToast';
 import { OfflineBanner } from './components/OfflineBanner';
 import { UserFeedbackModal } from './components/UserFeedbackModal';
+import { BirthdayCelebration } from './components/BirthdayCelebration';
 import { FirebaseProvider } from './contexts/FirebaseContext';
 import { PROJECTS, ProjectItem, ResearchNote } from './data/portfolio';
 import {
@@ -189,6 +190,7 @@ function AppShell() {
   const [siteSettings, setSiteSettings] = useState<SiteSettings>(DEFAULT_SITE_SETTINGS);
   const [cloudProjects, setCloudProjects] = useState<ProjectItem[]>([]);
   const [cvConfig, setCvConfig] = useState<CvConfig>(DEFAULT_CV_CONFIG);
+  const [birthdayPreview, setBirthdayPreview] = useState(false);
 
   const syncOfflineQueue = useCallback(async () => {
     if (flushingRef.current) return;
@@ -622,6 +624,14 @@ function AppShell() {
                   onSelect: () => setSoundOn((prev) => !prev),
                 },
                 {
+                  id: 'go-birthday',
+                  label: 'Preview Jan 1 Birthday Celebration',
+                  group: 'Actions',
+                  hint: '3D confetti, fireworks & holographic card',
+                  keywords: 'birthday january 1 fireworks confetti celebration new year',
+                  onSelect: () => setBirthdayPreview(true),
+                },
+                {
                   id: 'go-admin',
                   label: 'Open Project OS / Admin Dashboard',
                   group: 'Studio',
@@ -642,6 +652,13 @@ function AppShell() {
                 })),
               ];
             })()}
+          />
+        )}
+
+        {!adminOpen && (
+          <BirthdayCelebration
+            forcePreview={birthdayPreview}
+            onExitPreview={() => setBirthdayPreview(false)}
           />
         )}
 

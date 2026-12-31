@@ -231,3 +231,43 @@ export function playChime(): void {
     osc.stop(start + 0.26);
   });
 }
+
+/** Warm rising major-9th arpeggio for January 1 birthday celebrations. */
+export function playCelebrationChime(): void {
+  const ctx = createOrGetContext();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  const notes = [523.25, 659.25, 783.99, 987.77, 1174.66];
+  notes.forEach((freq, idx) => {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = idx % 2 === 0 ? 'sine' : 'triangle';
+    const start = now + idx * 0.075;
+    osc.frequency.setValueAtTime(freq, start);
+    gain.gain.setValueAtTime(0.048, start);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.42);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(start);
+    osc.stop(start + 0.45);
+  });
+}
+
+/** Soft airy pop for interactive firework bursts. */
+export function playFireworkPop(): void {
+  const ctx = createOrGetContext();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(220, now);
+  osc.frequency.exponentialRampToValueAtTime(68, now + 0.14);
+  gain.gain.setValueAtTime(0.055, now);
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.15);
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+  osc.start(now);
+  osc.stop(now + 0.16);
+}
+
