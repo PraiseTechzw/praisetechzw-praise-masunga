@@ -10,6 +10,7 @@ import {
   ShieldCheck,
   Cookie,
   MessageSquarePlus,
+  Megaphone,
 } from 'lucide-react';
 import { BrandMark } from './BrandMark';
 import { MagneticWrap } from './MagneticWrap';
@@ -30,6 +31,7 @@ interface FooterProps {
   onOpenLegal?: (slug: LegalPageSlug) => void;
   onOpenConsent?: () => void;
   onOpenFeedback?: () => void;
+  onOpenChangelog?: () => void;
   contactEmail?: string;
 }
 
@@ -41,6 +43,7 @@ export const Footer: React.FC<FooterProps> = ({
   onOpenLegal,
   onOpenConsent,
   onOpenFeedback,
+  onOpenChangelog,
   contactEmail = DEFAULT_CONTACT_EMAIL,
 }) => {
   const [copied, setCopied] = useState(false);
@@ -354,6 +357,19 @@ export const Footer: React.FC<FooterProps> = ({
 
             <div className="flex flex-wrap items-center justify-center sm:justify-end gap-2 shrink-0">
               <PWAInstallButton variant="footer" />
+              {onOpenChangelog && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    playTick();
+                    onOpenChangelog();
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 text-[11px] font-semibold text-[#C7C2E2] hover:border-emerald-400/50 hover:text-white transition-colors shrink-0"
+                >
+                  <Megaphone className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
+                  <span>Changelog</span>
+                </button>
+              )}
               {onOpenFeedback && (
                 <button
                   type="button"

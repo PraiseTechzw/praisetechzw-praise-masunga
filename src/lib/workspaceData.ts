@@ -9,6 +9,8 @@ import {
   serverTimestamp,
   setDoc,
   updateDoc,
+  where,
+  getDocs,
 } from 'firebase/firestore';
 import { auth, db, isFirebaseConfigured, handleFirestoreError, OperationType } from './firebase';
 import {
@@ -68,19 +70,62 @@ export interface WorkspaceProject {
   updatedAtMs: number;
 }
 
+export type TaskEstimate = '' | 'xs' | 's' | 'm' | 'l' | 'xl';
+export type SprintStatus = 'planned' | 'active' | 'completed';
+export type ChangelogCategory = 'release' | 'feature' | 'fix' | 'milestone' | 'status';
+
+export interface TaskSubtask {
+  id: string;
+  title: string;
+  done: boolean;
+}
+
 export interface WorkspaceTask {
   id: string;
   projectId: string;
+  sprintId: string;
   title: string;
   details: string;
   status: TaskStatus;
   priority: WorkspacePriority;
   kind: TaskKind;
+  estimate: TaskEstimate;
+  subtasks: TaskSubtask[];
   dueDate: string;
   githubRef: string;
   sprintId?: string;
   milestone?: string;
   subtasks?: TaskSubtask[];
+  ownerId: string;
+  createdAtMs: number;
+  updatedAtMs: number;
+}
+
+export interface WorkspaceSprint {
+  id: string;
+  name: string;
+  goal: string;
+  status: SprintStatus;
+  startDate: string;
+  endDate: string;
+  targetReleaseTag: string;
+  projectId: string;
+  ownerId: string;
+  createdAtMs: number;
+  updatedAtMs: number;
+}
+
+export interface ChangelogEntry {
+  id: string;
+  title: string;
+  summary: string;
+  versionTag: string;
+  category: ChangelogCategory;
+  projectName: string;
+  liveUrl: string;
+  platforms: string[];
+  releaseDate: string;
+  published: boolean;
   ownerId: string;
   createdAtMs: number;
   updatedAtMs: number;
@@ -93,6 +138,16 @@ export type UpsertWorkspaceProjectInput = Omit<
 
 export type UpsertWorkspaceTaskInput = Omit<
   WorkspaceTask,
+  'id' | 'ownerId' | 'createdAtMs' | 'updatedAtMs'
+> & { id?: string };
+
+export type UpsertWorkspaceSprintInput = Omit<
+  WorkspaceSprint,
+  'id' | 'ownerId' | 'createdAtMs' | 'updatedAtMs'
+> & { id?: string };
+
+export type UpsertChangelogEntryInput = Omit<
+  ChangelogEntry,
   'id' | 'ownerId' | 'createdAtMs' | 'updatedAtMs'
 > & { id?: string };
 
@@ -140,8 +195,31 @@ export const TASK_KIND_META: Record<TaskKind, { label: string; color: string }> 
   design: { label: 'Design', color: '#F59E0B' },
 };
 
+export const TASK_ESTIMATE_META: Record<TaskEstimate, { label: string; points: number }> = {
+  '': { label: '—', points: 0 },
+  xs: { label: 'XS', points: 1 },
+  s: { label: 'S', points: 2 },
+  m: { label: 'M', points: 3 },
+  l: { label: 'L', points: 5 },
+  xl: { label: 'XL', points: 8 },
+};
+
+export const CHANGELOG_CATEGORY_META: Record<
+  ChangelogCategory,
+  { label: string; color: string }
+> = {
+  release: { label: 'Release', color: '#22C55E' },
+  feature: { label: 'Feature', color: '#4F6BFF' },
+  fix: { label: 'Fix', color: '#F59E0B' },
+  milestone: { label: 'Milestone', color: '#A855F7' },
+  status: { label: 'Status', color: '#0EA5E9' },
+};
+
 const WS_PROJECTS_CACHE = 'admin:ws-projects';
 const WS_TASKS_CACHE = 'admin:ws-tasks';
+const WS_SPRINTS_CACHE = 'admin:ws-sprints';
+const WS_CHANGELOG_CACHE = 'admin:ws-changelog';
+const PUBLIC_CHANGELOG_CACHE = 'public:changelog';
 
 function clamp(str: string, max: number): string {
   return (str ?? '').trim().slice(0, max);
@@ -231,21 +309,82 @@ function mapProjectDoc(d: { id: string; data: () => Record<string, unknown> }): 
   };
 }
 
+function sanitizeSubtasks(raw: unknown): TaskSubtask[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .slice(0, 20)
+    .map((item, idx) => {
+      const obj = typeof item === 'object' && item !== null ? (item as Record<string, unknown>) : {};
+      const title = clamp(String(obj.title ?? ''), 120);
+      if (!title) return null;
+      return {
+        id: clamp(String(obj.id ?? `st-${idx}`), 40) || `st-${idx}`,
+        title,
+        done: Boolean(obj.done),
+      };
+    })
+    .filter((v): v is TaskSubtask => Boolean(v));
+}
+
 function mapTaskDoc(d: { id: string; data: () => Record<string, unknown> }): WorkspaceTask {
   const data = d.data();
+  const est = String(data.estimate ?? '');
   return {
     id: d.id,
     projectId: String(data.projectId ?? ''),
+    sprintId: String(data.sprintId ?? ''),
     title: String(data.title ?? 'Untitled task'),
     details: String(data.details ?? ''),
     status: (data.status as TaskStatus) || 'todo',
     priority: (data.priority as WorkspacePriority) || 'medium',
     kind: (data.kind as TaskKind) || 'feature',
+    estimate: (['xs', 's', 'm', 'l', 'xl'].includes(est) ? est : '') as TaskEstimate,
+    subtasks: sanitizeSubtasks(data.subtasks),
     dueDate: String(data.dueDate ?? ''),
     githubRef: String(data.githubRef ?? ''),
     sprintId: String(data.sprintId ?? ''),
     milestone: String(data.milestone ?? ''),
     subtasks: sanitizeSubtasks(data.subtasks),
+    ownerId: String(data.ownerId ?? ''),
+    createdAtMs: toMs(data.createdAt),
+    updatedAtMs: toMs(data.updatedAt),
+  };
+}
+
+function mapSprintDoc(d: { id: string; data: () => Record<string, unknown> }): WorkspaceSprint {
+  const data = d.data();
+  const status = String(data.status ?? 'planned');
+  return {
+    id: d.id,
+    name: String(data.name ?? 'Untitled sprint'),
+    goal: String(data.goal ?? ''),
+    status: (['planned', 'active', 'completed'].includes(status) ? status : 'planned') as SprintStatus,
+    startDate: String(data.startDate ?? ''),
+    endDate: String(data.endDate ?? ''),
+    targetReleaseTag: String(data.targetReleaseTag ?? ''),
+    projectId: String(data.projectId ?? ''),
+    ownerId: String(data.ownerId ?? ''),
+    createdAtMs: toMs(data.createdAt),
+    updatedAtMs: toMs(data.updatedAt),
+  };
+}
+
+function mapChangelogDoc(d: { id: string; data: () => Record<string, unknown> }): ChangelogEntry {
+  const data = d.data();
+  const cat = String(data.category ?? 'release');
+  return {
+    id: d.id,
+    title: String(data.title ?? 'Update'),
+    summary: String(data.summary ?? ''),
+    versionTag: String(data.versionTag ?? ''),
+    category: (['release', 'feature', 'fix', 'milestone', 'status'].includes(cat)
+      ? cat
+      : 'release') as ChangelogCategory,
+    projectName: String(data.projectName ?? ''),
+    liveUrl: String(data.liveUrl ?? ''),
+    platforms: Array.isArray(data.platforms) ? data.platforms.map(String).slice(0, 8) : [],
+    releaseDate: String(data.releaseDate ?? ''),
+    published: Boolean(data.published),
     ownerId: String(data.ownerId ?? ''),
     createdAtMs: toMs(data.createdAt),
     updatedAtMs: toMs(data.updatedAt),
@@ -419,7 +558,11 @@ export async function deleteWorkspaceProject(project: WorkspaceProject): Promise
 }
 
 export async function saveWorkspaceTask(
-  input: UpsertWorkspaceTaskInput,
+  input: Omit<UpsertWorkspaceTaskInput, 'sprintId' | 'estimate' | 'subtasks'> & {
+    sprintId?: string;
+    estimate?: TaskEstimate;
+    subtasks?: TaskSubtask[];
+  },
   existing?: WorkspaceTask | null
 ): Promise<string> {
   const uid = auth.currentUser?.uid;
@@ -433,11 +576,14 @@ export async function saveWorkspaceTask(
 
   const base = {
     projectId: clamp(input.projectId, 80),
+    sprintId: clamp(input.sprintId ?? '', 80),
     title: clamp(input.title, 140) || 'Untitled Task',
     details: clamp(input.details, 1000),
     status: input.status,
     priority: input.priority,
     kind: input.kind,
+    estimate: input.estimate ?? '',
+    subtasks: sanitizeSubtasks(input.subtasks ?? []),
     dueDate: safeDate(input.dueDate),
     githubRef: clamp(input.githubRef, 200),
     sprintId: clamp(input.sprintId ?? '', 80),
@@ -471,11 +617,14 @@ export async function patchWorkspaceTask(
     updatedAt: serverTimestamp(),
   };
   if (patch.projectId !== undefined) cleanPatch.projectId = clamp(patch.projectId, 80);
+  if (patch.sprintId !== undefined) cleanPatch.sprintId = clamp(patch.sprintId, 80);
   if (patch.title !== undefined) cleanPatch.title = clamp(patch.title, 140) || task.title;
   if (patch.details !== undefined) cleanPatch.details = clamp(patch.details, 1000);
   if (patch.status !== undefined) cleanPatch.status = patch.status;
   if (patch.priority !== undefined) cleanPatch.priority = patch.priority;
   if (patch.kind !== undefined) cleanPatch.kind = patch.kind;
+  if (patch.estimate !== undefined) cleanPatch.estimate = patch.estimate;
+  if (patch.subtasks !== undefined) cleanPatch.subtasks = sanitizeSubtasks(patch.subtasks);
   if (patch.dueDate !== undefined) cleanPatch.dueDate = safeDate(patch.dueDate);
   if (patch.githubRef !== undefined) cleanPatch.githubRef = clamp(patch.githubRef, 200);
   if (patch.sprintId !== undefined) cleanPatch.sprintId = clamp(patch.sprintId, 80);
@@ -493,6 +642,169 @@ export async function deleteWorkspaceTask(task: WorkspaceTask): Promise<void> {
   const path = `workspaceTasks/${task.id}`;
   try {
     await deleteDoc(doc(db, 'workspaceTasks', task.id));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export function subscribeWorkspaceSprints(
+  onData: (items: WorkspaceSprint[], fromCache: boolean) => void
+): () => void {
+  const cached = readCache<WorkspaceSprint[]>(WS_SPRINTS_CACHE);
+  if (cached) onData(cached.data, true);
+
+  const q = query(collection(db, 'workspaceSprints'), orderBy('updatedAt', 'desc'), limit(60));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items = snap.docs.map((d) => mapSprintDoc(d));
+      writeCache(WS_SPRINTS_CACHE, items);
+      onData(items, snap.metadata.fromCache);
+    },
+    (err) => {
+      console.warn('workspaceSprints subscription warning:', err.message);
+    }
+  );
+}
+
+export async function saveWorkspaceSprint(
+  input: UpsertWorkspaceSprintInput,
+  existing?: WorkspaceSprint | null
+): Promise<string> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error('You must be signed in as admin to manage sprints.');
+
+  const isEdit = Boolean(existing?.id || input.id);
+  const docId = isEdit
+    ? sanitizeId(existing?.id || input.id || '')
+    : sanitizeId(`spr-${input.name}-${Date.now().toString(36).slice(-4)}`);
+  const path = `workspaceSprints/${docId}`;
+
+  const base = {
+    name: clamp(input.name, 80) || 'Sprint',
+    goal: clamp(input.goal, 240),
+    status: input.status,
+    startDate: safeDate(input.startDate),
+    endDate: safeDate(input.endDate),
+    targetReleaseTag: clamp(input.targetReleaseTag, 40),
+    projectId: clamp(input.projectId, 80),
+    updatedAt: serverTimestamp(),
+  };
+
+  try {
+    if (isEdit && existing) {
+      await updateDoc(doc(db, 'workspaceSprints', docId), base);
+    } else {
+      await setDoc(doc(db, 'workspaceSprints', docId), {
+        ...base,
+        ownerId: uid,
+        createdAt: serverTimestamp(),
+      });
+    }
+    return docId;
+  } catch (error) {
+    handleFirestoreError(error, isEdit ? OperationType.UPDATE : OperationType.CREATE, path);
+  }
+}
+
+export async function deleteWorkspaceSprint(sprint: WorkspaceSprint): Promise<void> {
+  const path = `workspaceSprints/${sprint.id}`;
+  try {
+    await deleteDoc(doc(db, 'workspaceSprints', sprint.id));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export function subscribeAdminChangelog(
+  onData: (items: ChangelogEntry[], fromCache: boolean) => void
+): () => void {
+  const cached = readCache<ChangelogEntry[]>(WS_CHANGELOG_CACHE);
+  if (cached) onData(cached.data, true);
+
+  const q = query(collection(db, 'changelogEntries'), orderBy('updatedAt', 'desc'), limit(80));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items = snap.docs
+        .map((d) => mapChangelogDoc(d))
+        .sort((a, b) => (b.releaseDate || '').localeCompare(a.releaseDate || '') || b.updatedAtMs - a.updatedAtMs);
+      writeCache(WS_CHANGELOG_CACHE, items);
+      onData(items, snap.metadata.fromCache);
+    },
+    (err) => {
+      console.warn('changelogEntries subscription warning:', err.message);
+    }
+  );
+}
+
+export async function fetchPublicChangelog(): Promise<ChangelogEntry[]> {
+  try {
+    const q = query(
+      collection(db, 'changelogEntries'),
+      where('published', '==', true),
+      limit(40)
+    );
+    const snap = await getDocs(q);
+    const items = snap.docs
+      .map((d) => mapChangelogDoc(d))
+      .sort((a, b) => (b.releaseDate || '').localeCompare(a.releaseDate || '') || b.updatedAtMs - a.updatedAtMs);
+    writeCache(PUBLIC_CHANGELOG_CACHE, items);
+    return items;
+  } catch {
+    const cached = readCache<ChangelogEntry[]>(PUBLIC_CHANGELOG_CACHE);
+    return cached?.data ?? [];
+  }
+}
+
+export async function saveChangelogEntry(
+  input: UpsertChangelogEntryInput,
+  existing?: ChangelogEntry | null
+): Promise<string> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error('You must be signed in as admin to manage changelog entries.');
+
+  const isEdit = Boolean(existing?.id || input.id);
+  const docId = isEdit
+    ? sanitizeId(existing?.id || input.id || '')
+    : sanitizeId(`chg-${input.title}-${Date.now().toString(36).slice(-4)}`);
+  const path = `changelogEntries/${docId}`;
+
+  const base = {
+    title: clamp(input.title, 120) || 'Release update',
+    summary: clamp(input.summary, 1200) || 'Shipped update.',
+    versionTag: clamp(input.versionTag, 40),
+    category: input.category,
+    projectName: clamp(input.projectName, 80),
+    liveUrl: clamp(input.liveUrl, 240),
+    platforms: input.platforms.map((p) => clamp(p, 24)).filter(Boolean).slice(0, 8),
+    releaseDate: safeDate(input.releaseDate) || new Date().toISOString().slice(0, 10),
+    published: Boolean(input.published),
+    updatedAt: serverTimestamp(),
+  };
+
+  try {
+    if (isEdit && existing) {
+      await updateDoc(doc(db, 'changelogEntries', docId), base);
+      await logAdminActivity('Updated changelog entry', base.title, 'project');
+    } else {
+      await setDoc(doc(db, 'changelogEntries', docId), {
+        ...base,
+        ownerId: uid,
+        createdAt: serverTimestamp(),
+      });
+      await logAdminActivity('Published changelog entry', base.title, 'project');
+    }
+    return docId;
+  } catch (error) {
+    handleFirestoreError(error, isEdit ? OperationType.UPDATE : OperationType.CREATE, path);
+  }
+}
+
+export async function deleteChangelogEntry(entry: ChangelogEntry): Promise<void> {
+  const path = `changelogEntries/${entry.id}`;
+  try {
+    await deleteDoc(doc(db, 'changelogEntries', entry.id));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
