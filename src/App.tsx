@@ -16,7 +16,7 @@ import { ConsentManager } from './components/ConsentManager';
 import { ToastProvider, useToast } from './components/FeedbackToast';
 import { OfflineBanner } from './components/OfflineBanner';
 import { UserFeedbackModal } from './components/UserFeedbackModal';
-import { BirthdayCelebration } from './components/BirthdayCelebration';
+import { BirthdayCelebration, BirthdayCountdownBanner } from './components/BirthdayCelebration';
 import { FirebaseProvider } from './contexts/FirebaseContext';
 import { PROJECTS, ProjectItem, ResearchNote } from './data/portfolio';
 import {
@@ -460,6 +460,11 @@ function AppShell() {
           />
         ) : (
         <div className="min-h-screen bg-[var(--band-bg)] text-[var(--ink-primary)]">
+          <BirthdayCountdownBanner
+            previewActive={birthdayPreview}
+            onPreviewBirthday={() => setBirthdayPreview(true)}
+            onExitPreview={() => setBirthdayPreview(false)}
+          />
           <Navbar onOpenCV={handleOpenCV} onOpenFeedback={() => setFeedbackOpen(true)} />
 
         <main>

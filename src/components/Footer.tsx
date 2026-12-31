@@ -167,9 +167,9 @@ export const Footer: React.FC<FooterProps> = ({
                     rel="noopener noreferrer"
                     onClick={() => playTick()}
                     aria-label={`Chat with Praise on WhatsApp (${CONTACT_WHATSAPP_DISPLAY})`}
-                    className="neu-band-raised-sm inline-flex items-center gap-2 rounded-full border border-emerald-400/35 bg-emerald-500/10 px-5 py-3 text-sm font-semibold text-emerald-200 transition-colors hover:border-emerald-400/70 hover:bg-emerald-500/20 hover:text-white"
+                    className="neu-band-raised-sm inline-flex items-center gap-2 rounded-full border border-white/12 px-5 py-3 text-sm font-semibold text-white hover:border-[#FB923C]/50 hover:text-[#FDBA74]"
                   >
-                    <SocialIcon platform="whatsapp" className="h-4 w-4 text-emerald-400" />
+                    <SocialIcon platform="whatsapp" className="h-4 w-4 text-[var(--band-ink-muted)]" />
                     <span>WhatsApp</span>
                   </a>
                 </MagneticWrap>
@@ -201,16 +201,16 @@ export const Footer: React.FC<FooterProps> = ({
                   </button>
                 </div>
 
-                <div className="neu-band-inset-sm inline-flex w-full sm:w-auto items-center justify-between gap-3 rounded-full border border-emerald-400/15 py-1.5 pl-3.5 pr-1.5">
-                  <span className="inline-flex items-center gap-1.5 font-mono text-xs text-emerald-200 truncate select-all">
-                    <SocialIcon platform="whatsapp" className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
+                <div className="neu-band-inset-sm inline-flex w-full sm:w-auto items-center justify-between gap-3 rounded-full border border-white/[0.06] py-1.5 pl-3.5 pr-1.5">
+                  <span className="inline-flex items-center gap-1.5 font-mono text-xs text-[var(--band-ink)] truncate select-all">
+                    <SocialIcon platform="whatsapp" className="h-3.5 w-3.5 text-[var(--band-ink-muted)] shrink-0" />
                     {CONTACT_WHATSAPP_DISPLAY}
                   </span>
                   <button
                     type="button"
                     onClick={() => handleCopy(CONTACT_WHATSAPP_DISPLAY, 'whatsapp')}
                     aria-label={copied === 'whatsapp' ? 'WhatsApp number copied' : 'Copy WhatsApp number'}
-                    className="neu-band-raised-sm inline-flex items-center gap-1.5 rounded-full border border-white/10 px-3 py-1.5 text-[11px] font-semibold text-white hover:border-emerald-400/45 shrink-0"
+                    className="neu-band-raised-sm inline-flex items-center gap-1.5 rounded-full border border-white/10 px-3 py-1.5 text-[11px] font-semibold text-white hover:border-orange-400/40 shrink-0"
                   >
                     {copied === 'whatsapp' ? (
                       <>

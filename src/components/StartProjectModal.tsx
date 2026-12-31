@@ -1039,9 +1039,9 @@ export const StartProjectModal: React.FC<StartProjectModalProps> = ({
                       target="_blank"
                       rel="noopener noreferrer"
                       onClick={() => playPress()}
-                      className="neu-raised-sm neu-raised-hover inline-flex items-center gap-1.5 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-4 py-2.5 text-xs sm:text-sm font-semibold text-emerald-700 dark:text-emerald-300 hover:border-emerald-400/65"
+                      className="neu-raised-sm neu-raised-hover inline-flex items-center gap-1.5 rounded-full px-4 py-2.5 text-xs font-semibold text-[var(--ink-primary)]"
                     >
-                      <SocialIcon platform="whatsapp" className="h-4 w-4 text-emerald-500" />
+                      <SocialIcon platform="whatsapp" className="h-3.5 w-3.5 text-[#5B21B6] dark:text-[#C4B5FD]" />
                       <span>Send via WhatsApp</span>
                     </a>
 

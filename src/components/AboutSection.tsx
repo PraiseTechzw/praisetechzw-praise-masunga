@@ -342,9 +342,9 @@ export const AboutSection: React.FC<AboutSectionProps> = ({
                   rel="noopener noreferrer"
                   onClick={() => playTick()}
                   aria-label={`Chat with Praise Masunga on WhatsApp (${CONTACT_WHATSAPP_DISPLAY})`}
-                  className="inline-flex min-h-[44px] items-center gap-2 rounded-full border border-emerald-400/30 bg-emerald-500/[0.08] px-5 py-2.5 text-sm font-semibold text-emerald-200 transition-colors hover:border-emerald-400/65 hover:bg-emerald-500/[0.15] hover:text-white whitespace-nowrap shrink-0"
+                  className="neu-band-raised-sm inline-flex min-h-[44px] items-center gap-2 rounded-full border border-white/12 px-5 py-2.5 text-sm font-semibold text-white hover:border-[#FB923C]/50 hover:text-[#FDBA74] whitespace-nowrap shrink-0"
                 >
-                  <SocialIcon platform="whatsapp" className="h-4 w-4 text-emerald-400 shrink-0" />
+                  <SocialIcon platform="whatsapp" className="h-4 w-4 text-[var(--band-ink-muted)] shrink-0" />
                   <span>WhatsApp · {CONTACT_WHATSAPP_DISPLAY}</span>
                 </a>
               </div>
@@ -654,9 +654,9 @@ export const AboutSection: React.FC<AboutSectionProps> = ({
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={() => playTick()}
-                className="inline-flex items-center gap-1.5 font-semibold text-emerald-300 hover:text-emerald-200 underline-offset-4 hover:underline whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1.5 font-semibold text-white hover:text-[#FDBA74] underline-offset-4 hover:underline whitespace-nowrap shrink-0"
               >
-                <SocialIcon platform="whatsapp" className="h-4 w-4 text-emerald-400" />
+                <SocialIcon platform="whatsapp" className="h-4 w-4 text-[#FB923C]" />
                 <span>{CONTACT_WHATSAPP_DISPLAY}</span>
               </a>
               <a
