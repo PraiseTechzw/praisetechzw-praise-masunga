@@ -82,78 +82,73 @@ export const Hero: React.FC<HeroProps> = ({
           initial={{ opacity: 0, y: -6 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.45, ease: EASE_OUT_EXPO }}
-          className="flex flex-wrap items-center justify-between gap-4"
+          className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3"
         >
-          {/* Availability Lockup */}
-          <div className="inline-flex items-center gap-2.5 text-[13px] font-medium text-[#464264] dark:text-[#C5BFDF]">
-            <span className="relative flex h-2.5 w-2.5 shrink-0" aria-hidden="true">
-              {acceptingProjects && (
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-500/45" />
-              )}
-              <span
-                className={`relative inline-flex h-2.5 w-2.5 rounded-full ${
-                  acceptingProjects
-                    ? 'bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.65)]'
-                    : 'bg-amber-500 shadow-[0_0_8px_rgba(245,158,11,0.6)]'
-                }`}
-              />
-            </span>
-            <span className="font-semibold text-[#23184E] dark:text-white">
+          {/* Left: Availability & Location */}
+          <div className="inline-flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] font-medium text-[#464264] dark:text-[#C5BFDF]">
+            <span
+              className={`inline-flex h-2 w-2 shrink-0 rounded-full ${
+                acceptingProjects ? 'bg-emerald-500' : 'bg-amber-500'
+              }`}
+              aria-hidden="true"
+            />
+            <span className="font-semibold text-[#23184E] dark:text-white whitespace-nowrap">
               {availabilityText}
             </span>
             <span className="hidden sm:inline text-[var(--ink-muted)]" aria-hidden="true">
               ·
             </span>
-            <span className="hidden sm:inline text-[var(--ink-muted)]">
+            <span className="hidden sm:inline text-[var(--ink-muted)] whitespace-nowrap">
               Chinhoyi, ZW &amp; remote
             </span>
           </div>
 
-          {/* Floating Pulse WhatsApp Contact Badge */}
-          <Tooltip
-            content={`Chat with Praise Masunga on WhatsApp (${CONTACT_WHATSAPP_DISPLAY})`}
-            position="bottom"
-          >
-            <motion.a
-              href={CONTACT_WHATSAPP_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={() => playTick()}
-              aria-label={`WhatsApp ${waPresence.label} — Contact Praise Masunga at ${CONTACT_WHATSAPP_DISPLAY}`}
-              animate={{ y: [0, -2.5, 0] }}
-              transition={{ duration: 4.2, repeat: Infinity, ease: 'easeInOut' }}
-              whileHover={{ y: -3, scale: 1.02 }}
-              whileTap={{ scale: 0.98 }}
-              className="group relative inline-flex min-h-[40px] items-center gap-2.5 rounded-full border border-emerald-500/35 dark:border-emerald-400/35 bg-white/85 dark:bg-[#181230]/88 px-3.5 py-1.5 backdrop-blur-md shadow-[0_8px_22px_rgba(16,185,129,0.14),inset_0_1px_0_rgba(255,255,255,0.75)] dark:shadow-[0_10px_26px_rgba(2,1,12,0.58),0_0_18px_rgba(16,185,129,0.12),inset_0_1px_0_rgba(255,255,255,0.08)] transition-colors hover:border-emerald-500/65 dark:hover:border-emerald-400/70 whitespace-nowrap shrink-0"
+          {/* Right: Floating WhatsApp Pulse Badge + Control Dock */}
+          <div className="flex flex-wrap items-center gap-3 shrink-0">
+            <Tooltip
+              content={`Chat with Praise Masunga on WhatsApp (${CONTACT_WHATSAPP_DISPLAY})`}
+              position="bottom"
             >
-              <span className="relative flex h-2.5 w-2.5 shrink-0" aria-hidden="true">
-                {waPresence.isActiveHours && (
-                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-500/65" />
-                )}
-                <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.75)]" />
-              </span>
-
-              <SocialIcon
-                platform="whatsapp"
-                className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 transition-transform duration-200 group-hover:scale-110"
-              />
-
-              <span className="inline-flex items-center gap-1.5 text-xs">
-                <span className="font-semibold text-emerald-800 dark:text-emerald-300">
-                  {waPresence.label}
+              <motion.a
+                href={CONTACT_WHATSAPP_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => playTick()}
+                aria-label={`WhatsApp ${waPresence.label} — Contact Praise Masunga at ${CONTACT_WHATSAPP_DISPLAY}`}
+                animate={{ y: [0, -2, 0] }}
+                transition={{ duration: 4.2, repeat: Infinity, ease: 'easeInOut' }}
+                whileHover={{ y: -2.5, scale: 1.02 }}
+                whileTap={{ scale: 0.98 }}
+                className="group relative inline-flex h-10 items-center gap-2 rounded-full border border-emerald-500/35 dark:border-emerald-400/35 bg-white/90 dark:bg-[#181230]/90 px-3.5 backdrop-blur-md shadow-[0_8px_22px_rgba(16,185,129,0.14),inset_0_1px_0_rgba(255,255,255,0.75)] dark:shadow-[0_10px_26px_rgba(2,1,12,0.58),0_0_18px_rgba(16,185,129,0.12),inset_0_1px_0_rgba(255,255,255,0.08)] transition-colors hover:border-emerald-500/65 dark:hover:border-emerald-400/70 whitespace-nowrap shrink-0"
+              >
+                <span className="relative flex h-2 w-2 shrink-0" aria-hidden="true">
+                  {waPresence.isActiveHours && (
+                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-500/65" />
+                  )}
+                  <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.75)]" />
                 </span>
-                <span className="text-emerald-700/40 dark:text-emerald-300/35" aria-hidden="true">
-                  ·
-                </span>
-                <span className="font-mono font-semibold text-[#181332] dark:text-white tabular-nums tracking-[-0.01em]">
-                  {CONTACT_WHATSAPP_DISPLAY}
-                </span>
-              </span>
-            </motion.a>
-          </Tooltip>
 
-          {/* Recessed Tactile Control Dock (Instant Sound & Theme Switches) */}
-          <div className="neu-inset-sm inline-flex items-center gap-2 rounded-full px-2 py-1.5">
+                <SocialIcon
+                  platform="whatsapp"
+                  className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 transition-transform duration-200 group-hover:scale-110"
+                />
+
+                <span className="inline-flex items-center gap-1.5 text-xs whitespace-nowrap">
+                  <span className="font-semibold text-emerald-800 dark:text-emerald-300">
+                    {waPresence.label}
+                  </span>
+                  <span className="text-emerald-700/40 dark:text-emerald-300/40" aria-hidden="true">
+                    ·
+                  </span>
+                  <span className="font-mono font-semibold text-[#181332] dark:text-white tabular-nums tracking-[-0.01em]">
+                    {CONTACT_WHATSAPP_DISPLAY}
+                  </span>
+                </span>
+              </motion.a>
+            </Tooltip>
+
+            {/* Recessed Tactile Control Dock (Instant Sound & Theme Switches) */}
+            <div className="neu-inset-sm inline-flex items-center gap-2 rounded-full px-2 py-1.5">
             <Tooltip
               content={soundOn ? 'Turn off tactile click sounds' : 'Turn on tactile click sounds'}
               position="bottom"
@@ -240,6 +235,7 @@ export const Hero: React.FC<HeroProps> = ({
                 </span>
               </button>
             </Tooltip>
+            </div>
           </div>
         </motion.div>
 

@@ -318,6 +318,7 @@ function AppShell() {
 
   useEffect(() => {
     if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return;
+    if (import.meta.env.DEV) return;
     try {
       registerSW({
         immediate: true,
