@@ -169,7 +169,7 @@ export const DEFAULT_CV_CONFIG: CvConfig = {
   headline: 'Software Engineer & Product Builder',
   location: 'Chinhoyi, Zimbabwe (Remote worldwide)',
   email: 'praisetechzw@gmail.com',
-  phone: '',
+  phone: '+263 78 622 3289',
   website: 'https://www.praisetechzw.co.zw',
   availability: 'Open to software engineering roles, mobile apps & full-stack builds',
   summary:

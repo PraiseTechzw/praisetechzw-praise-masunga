@@ -17,7 +17,11 @@ import { MagneticWrap } from './MagneticWrap';
 import { LiquidButton } from './LiquidButton';
 import { SocialIcon } from './SocialIcons';
 import { PWAInstallButton } from './PWAInstallButton';
-import { SOCIAL_LINKS } from '../data/portfolio';
+import {
+  SOCIAL_LINKS,
+  CONTACT_WHATSAPP_DISPLAY,
+  CONTACT_WHATSAPP_URL,
+} from '../data/portfolio';
 import { LEGAL_DOCUMENTS, LegalPageSlug } from '../data/legal';
 import { playChime, playPop, playPress, playTick } from '../utils/sound';
 
@@ -31,7 +35,6 @@ interface FooterProps {
   onOpenLegal?: (slug: LegalPageSlug) => void;
   onOpenConsent?: () => void;
   onOpenFeedback?: () => void;
-  onOpenChangelog?: () => void;
   contactEmail?: string;
 }
 
@@ -43,20 +46,19 @@ export const Footer: React.FC<FooterProps> = ({
   onOpenLegal,
   onOpenConsent,
   onOpenFeedback,
-  onOpenChangelog,
   contactEmail = DEFAULT_CONTACT_EMAIL,
 }) => {
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<'email' | 'whatsapp' | null>(null);
 
-  const handleCopyEmail = async () => {
+  const handleCopy = async (value: string, field: 'email' | 'whatsapp') => {
     playChime();
     try {
-      await navigator.clipboard.writeText(contactEmail);
+      await navigator.clipboard.writeText(value);
     } catch {
       // Clipboard may be restricted inside some frames
     }
-    setCopied(true);
-    window.setTimeout(() => setCopied(false), 2200);
+    setCopied(field);
+    window.setTimeout(() => setCopied(null), 2200);
   };
 
   const scrollToTop = () => {
@@ -104,7 +106,7 @@ export const Footer: React.FC<FooterProps> = ({
               </h2>
               <p className="mt-3 text-sm sm:text-[15px] leading-[1.65] text-[var(--band-ink-muted)]">
                 Open to software engineering roles, mobile apps, and web product builds.
-                Reach out by email or connect on LinkedIn, GitHub, and social channels below.
+                Message on WhatsApp, reach out by email, or connect on LinkedIn and GitHub below.
               </p>
             </div>
 
@@ -158,31 +160,71 @@ export const Footer: React.FC<FooterProps> = ({
                     <span>LinkedIn</span>
                   </LiquidButton>
                 </MagneticWrap>
+                <MagneticWrap strength={0.14}>
+                  <a
+                    href={CONTACT_WHATSAPP_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => playTick()}
+                    aria-label={`Chat with Praise on WhatsApp (${CONTACT_WHATSAPP_DISPLAY})`}
+                    className="neu-band-raised-sm inline-flex items-center gap-2 rounded-full border border-emerald-400/35 bg-emerald-500/10 px-5 py-3 text-sm font-semibold text-emerald-200 transition-colors hover:border-emerald-400/70 hover:bg-emerald-500/20 hover:text-white"
+                  >
+                    <SocialIcon platform="whatsapp" className="h-4 w-4 text-emerald-400" />
+                    <span>WhatsApp</span>
+                  </a>
+                </MagneticWrap>
               </div>
 
-              {/* Recessed Copyable Email Well */}
-              <div className="neu-band-inset-sm inline-flex w-full sm:w-auto items-center justify-between gap-3 rounded-full border border-white/[0.06] py-1.5 pl-4 pr-1.5">
-                <span className="font-mono text-xs text-[var(--band-ink)] truncate select-all">
-                  {contactEmail}
-                </span>
-                <button
-                  type="button"
-                  onClick={handleCopyEmail}
-                  aria-label={copied ? 'Email copied' : 'Copy email address'}
-                  className="neu-band-raised-sm inline-flex items-center gap-1.5 rounded-full border border-white/10 px-3 py-1.5 text-[11px] font-semibold text-white hover:border-orange-400/40 shrink-0"
-                >
-                  {copied ? (
-                    <>
-                      <Check className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
-                      <span className="text-emerald-300">Copied</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="h-3.5 w-3.5 text-[var(--band-ink-muted)]" aria-hidden="true" />
-                      <span>Copy</span>
-                    </>
-                  )}
-                </button>
+              {/* Recessed Copyable Email & WhatsApp Wells */}
+              <div className="flex flex-wrap items-center gap-2.5 lg:justify-end">
+                <div className="neu-band-inset-sm inline-flex w-full sm:w-auto items-center justify-between gap-3 rounded-full border border-white/[0.06] py-1.5 pl-4 pr-1.5">
+                  <span className="font-mono text-xs text-[var(--band-ink)] truncate select-all">
+                    {contactEmail}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleCopy(contactEmail, 'email')}
+                    aria-label={copied === 'email' ? 'Email copied' : 'Copy email address'}
+                    className="neu-band-raised-sm inline-flex items-center gap-1.5 rounded-full border border-white/10 px-3 py-1.5 text-[11px] font-semibold text-white hover:border-orange-400/40 shrink-0"
+                  >
+                    {copied === 'email' ? (
+                      <>
+                        <Check className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
+                        <span className="text-emerald-300">Copied</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3.5 w-3.5 text-[var(--band-ink-muted)]" aria-hidden="true" />
+                        <span>Copy</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                <div className="neu-band-inset-sm inline-flex w-full sm:w-auto items-center justify-between gap-3 rounded-full border border-emerald-400/15 py-1.5 pl-3.5 pr-1.5">
+                  <span className="inline-flex items-center gap-1.5 font-mono text-xs text-emerald-200 truncate select-all">
+                    <SocialIcon platform="whatsapp" className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
+                    {CONTACT_WHATSAPP_DISPLAY}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleCopy(CONTACT_WHATSAPP_DISPLAY, 'whatsapp')}
+                    aria-label={copied === 'whatsapp' ? 'WhatsApp number copied' : 'Copy WhatsApp number'}
+                    className="neu-band-raised-sm inline-flex items-center gap-1.5 rounded-full border border-white/10 px-3 py-1.5 text-[11px] font-semibold text-white hover:border-emerald-400/45 shrink-0"
+                  >
+                    {copied === 'whatsapp' ? (
+                      <>
+                        <Check className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
+                        <span className="text-emerald-300">Copied</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3.5 w-3.5 text-[var(--band-ink-muted)]" aria-hidden="true" />
+                        <span>Copy</span>
+                      </>
+                    )}
+                  </button>
+                </div>
               </div>
             </div>
           </div>
@@ -242,6 +284,7 @@ export const Footer: React.FC<FooterProps> = ({
               { label: 'Home', href: '#top' },
               { label: 'Projects', href: '#projects' },
               { label: 'Technologies', href: '#technologies' },
+              { label: 'About', href: '#about' },
             ].map((item) => (
               <a
                 key={item.href}

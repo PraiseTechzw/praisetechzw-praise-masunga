@@ -14,6 +14,8 @@ import {
 import aboutCraftImg from '../assets/images/about_3d_craft_1798628107106.jpg';
 import { LiquidButton } from './LiquidButton';
 import { MagneticWrap } from './MagneticWrap';
+import { SocialIcon } from './SocialIcons';
+import { CONTACT_WHATSAPP_DISPLAY, CONTACT_WHATSAPP_URL } from '../data/portfolio';
 import { playPress, playTick } from '../utils/sound';
 
 interface AboutSectionProps {
@@ -46,6 +48,21 @@ const VENTURES = [
   { role: 'Founder & CEO', org: 'Campus Market', period: '2025 – Present' },
   { role: 'Founder · Web & Tech', org: 'Appixia Softwares', period: '2025 – Present' },
   { role: 'Lead Software Engineer', org: 'PraiseTechzw', period: 'Chinhoyi, ZW & Remote' },
+];
+
+const WHY_PRAISE = [
+  {
+    label: 'Offline-first reliability',
+    detail: 'Apps stay fast and useful even on low-bandwidth or intermittent networks.',
+  },
+  {
+    label: 'End-to-end ownership',
+    detail: 'From interface design and mobile code to cloud backends, security, and deployment.',
+  },
+  {
+    label: 'Direct founder communication',
+    detail: 'Clear milestones and direct WhatsApp or email updates from brief to launch.',
+  },
 ];
 
 export const AboutSection: React.FC<AboutSectionProps> = ({
@@ -115,6 +132,26 @@ export const AboutSection: React.FC<AboutSectionProps> = ({
                 </p>
               </div>
 
+              {/* Why Build With Praise */}
+              <div className="space-y-2 pt-0.5">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#A78BFA]">
+                  Why build with Praise Masunga
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  {WHY_PRAISE.map((item) => (
+                    <div
+                      key={item.label}
+                      className="rounded-2xl border border-white/[0.06] bg-white/[0.025] px-3.5 py-2.5"
+                    >
+                      <p className="text-xs font-semibold text-white">{item.label}</p>
+                      <p className="mt-1 text-[11.5px] leading-relaxed text-[#B6B0D4]">
+                        {item.detail}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
               {/* Ventures & Roles */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
                 {VENTURES.map((v) => (
@@ -150,6 +187,18 @@ export const AboutSection: React.FC<AboutSectionProps> = ({
                     <ArrowRight className="liquid-accent-icon h-4 w-4" aria-hidden="true" />
                   </LiquidButton>
                 </MagneticWrap>
+
+                <a
+                  href={CONTACT_WHATSAPP_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => playTick()}
+                  aria-label={`Chat with Praise Masunga on WhatsApp (${CONTACT_WHATSAPP_DISPLAY})`}
+                  className="neu-band-raised-sm inline-flex items-center gap-2 rounded-full border border-emerald-400/25 px-5 py-3 text-xs font-semibold text-emerald-300 transition-colors hover:border-emerald-400/60 hover:text-emerald-200"
+                >
+                  <SocialIcon platform="whatsapp" className="h-4 w-4 text-emerald-400" />
+                  <span>WhatsApp · {CONTACT_WHATSAPP_DISPLAY}</span>
+                </a>
 
                 <button
                   type="button"

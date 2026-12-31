@@ -116,7 +116,12 @@ export interface TimelineMilestone {
   highlightMetric: string;
 }
 
-export type SocialPlatform = 'linkedin' | 'github' | 'x' | 'instagram' | 'facebook';
+export const CONTACT_WHATSAPP_DISPLAY = '+263 78 622 3289';
+export const CONTACT_WHATSAPP_E164 = '+263786223289';
+export const CONTACT_WHATSAPP_URL =
+  'https://wa.me/263786223289?text=Hi%20Praise%2C%20I%20found%20your%20portfolio%20and%20would%20like%20to%20discuss%20a%20project.';
+
+export type SocialPlatform = 'whatsapp' | 'linkedin' | 'github' | 'x' | 'instagram' | 'facebook';
 
 export interface SocialLink {
   id: SocialPlatform;
@@ -127,6 +132,13 @@ export interface SocialLink {
 }
 
 export const SOCIAL_LINKS: SocialLink[] = [
+  {
+    id: 'whatsapp',
+    label: 'WhatsApp',
+    handle: CONTACT_WHATSAPP_DISPLAY,
+    url: CONTACT_WHATSAPP_URL,
+    hoverClass: 'hover:text-[#16A34A] dark:hover:text-[#4ADE80] hover:border-emerald-400/50',
+  },
   {
     id: 'linkedin',
     label: 'LinkedIn',

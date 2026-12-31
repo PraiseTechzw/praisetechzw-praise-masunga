@@ -1027,12 +1027,26 @@ export const PortfolioModals: React.FC<PortfolioModalsProps> = ({
                   <Mail className="h-3.5 w-3.5 text-[var(--accent-violet)]" aria-hidden="true" />
                   {cvConfig.email}
                 </a>
-                {cvConfig.phone && (
-                  <span className="inline-flex items-center gap-1">
-                    <Phone className="h-3.5 w-3.5" aria-hidden="true" />
-                    {cvConfig.phone}
-                  </span>
-                )}
+                {cvConfig.phone && (() => {
+                  const digits = cvConfig.phone.replace(/[^\d]/g, '');
+                  const waHref = digits.length >= 9 ? `https://wa.me/${digits}` : undefined;
+                  return waHref ? (
+                    <a
+                      href={waHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 hover:text-emerald-600 dark:hover:text-emerald-400"
+                    >
+                      <Phone className="h-3.5 w-3.5 text-emerald-500" aria-hidden="true" />
+                      {cvConfig.phone}
+                    </a>
+                  ) : (
+                    <span className="inline-flex items-center gap-1">
+                      <Phone className="h-3.5 w-3.5" aria-hidden="true" />
+                      {cvConfig.phone}
+                    </span>
+                  );
+                })()}
                 <a
                   href={cvConfig.website}
                   target="_blank"

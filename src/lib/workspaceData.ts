@@ -20,7 +20,6 @@ import {
   type ManagedPlatformId,
 } from './adminData';
 import { readCache, writeCache } from './offlineCache';
-import { sanitizeSubtasks, type TaskSubtask } from './projectOsExtras';
 
 export type ProjectStage =
   | 'idea'
@@ -93,9 +92,7 @@ export interface WorkspaceTask {
   subtasks: TaskSubtask[];
   dueDate: string;
   githubRef: string;
-  sprintId?: string;
   milestone?: string;
-  subtasks?: TaskSubtask[];
   ownerId: string;
   createdAtMs: number;
   updatedAtMs: number;
@@ -342,9 +339,7 @@ function mapTaskDoc(d: { id: string; data: () => Record<string, unknown> }): Wor
     subtasks: sanitizeSubtasks(data.subtasks),
     dueDate: String(data.dueDate ?? ''),
     githubRef: String(data.githubRef ?? ''),
-    sprintId: String(data.sprintId ?? ''),
     milestone: String(data.milestone ?? ''),
-    subtasks: sanitizeSubtasks(data.subtasks),
     ownerId: String(data.ownerId ?? ''),
     createdAtMs: toMs(data.createdAt),
     updatedAtMs: toMs(data.updatedAt),
@@ -586,9 +581,7 @@ export async function saveWorkspaceTask(
     subtasks: sanitizeSubtasks(input.subtasks ?? []),
     dueDate: safeDate(input.dueDate),
     githubRef: clamp(input.githubRef, 200),
-    sprintId: clamp(input.sprintId ?? '', 80),
     milestone: clamp(input.milestone ?? '', 80),
-    subtasks: sanitizeSubtasks(input.subtasks ?? []),
     updatedAt: serverTimestamp(),
   };
 

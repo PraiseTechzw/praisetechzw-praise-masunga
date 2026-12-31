@@ -22,6 +22,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { LiquidButton } from './LiquidButton';
+import { SocialIcon } from './SocialIcons';
 import { Tooltip } from './Tooltip';
 import { playChime, playClose, playHover, playOpen, playPop, playPress, playTick } from '../utils/sound';
 import { submitProjectBriefToFirestore } from '../lib/adminData';
@@ -392,6 +393,12 @@ export const StartProjectModal: React.FC<StartProjectModalProps> = ({
     const body = encodeURIComponent(formatBriefText(latestBrief));
     return `mailto:${resolvedEmail}?subject=${subject}&body=${body}`;
   }, [latestBrief, resolvedEmail]);
+
+  const whatsappBriefUrl = useMemo(() => {
+    if (!latestBrief) return 'https://wa.me/263786223289';
+    const text = encodeURIComponent(formatBriefText(latestBrief));
+    return `https://wa.me/263786223289?text=${text}`;
+  }, [latestBrief]);
 
   const progressPct = viewMode === 'submitted' ? 100 : (step / 3) * 100;
 
@@ -1026,6 +1033,17 @@ export const StartProjectModal: React.FC<StartProjectModalProps> = ({
                       <Mail className="liquid-accent-icon h-4 w-4" aria-hidden="true" />
                       <span>Send Brief via Email</span>
                     </LiquidButton>
+
+                    <a
+                      href={whatsappBriefUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={() => playPress()}
+                      className="neu-raised-sm neu-raised-hover inline-flex items-center gap-1.5 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-4 py-2.5 text-xs sm:text-sm font-semibold text-emerald-700 dark:text-emerald-300 hover:border-emerald-400/65"
+                    >
+                      <SocialIcon platform="whatsapp" className="h-4 w-4 text-emerald-500" />
+                      <span>Send via WhatsApp</span>
+                    </a>
 
                     <button
                       type="button"

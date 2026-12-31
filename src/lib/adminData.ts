@@ -773,7 +773,7 @@ export async function fetchCvConfig(): Promise<CvConfig> {
       headline: String(data.headline ?? DEFAULT_CV_CONFIG.headline),
       location: String(data.location ?? DEFAULT_CV_CONFIG.location),
       email: String(data.email ?? DEFAULT_CV_CONFIG.email),
-      phone: String(data.phone ?? ''),
+      phone: String(data.phone || DEFAULT_CV_CONFIG.phone),
       website: String(data.website ?? DEFAULT_CV_CONFIG.website),
       availability: String(data.availability ?? DEFAULT_CV_CONFIG.availability),
       summary: String(data.summary ?? DEFAULT_CV_CONFIG.summary),

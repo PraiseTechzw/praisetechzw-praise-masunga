@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence, useScroll, useSpring } from 'framer-motion';
-import { Download, Menu, X, ArrowUpRight, Home, Briefcase, Layers, Mail, MessageSquarePlus } from 'lucide-react';
+import { Download, Menu, X, ArrowUpRight, Home, Briefcase, Layers, User, Mail, MessageSquarePlus } from 'lucide-react';
 import { BrandMark } from './BrandMark';
 import { MagneticWrap } from './MagneticWrap';
 import { LiquidButton } from './LiquidButton';
@@ -36,6 +36,14 @@ const NAV_LINKS = [
     href: '#technologies',
     icon: Layers,
     hoverIcon: { y: -2.5, scale: 1.18, rotate: 8, x: 0 },
+  },
+  {
+    id: 'about',
+    label: 'About',
+    tabLabel: 'About',
+    href: '#about',
+    icon: User,
+    hoverIcon: { y: -2, scale: 1.16, rotate: 0, x: 0 },
   },
   {
     id: 'contact',
