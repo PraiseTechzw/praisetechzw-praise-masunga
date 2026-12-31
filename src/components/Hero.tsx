@@ -12,7 +12,9 @@ import {
 } from 'lucide-react';
 import { MagneticWrap } from './MagneticWrap';
 import { LiquidButton } from './LiquidButton';
+import { SocialIcon } from './SocialIcons';
 import { Tooltip } from './Tooltip';
+import { CONTACT_WHATSAPP_DISPLAY, CONTACT_WHATSAPP_URL } from '../data/portfolio';
 import { playPress, playSwitch, playTick } from '../utils/sound';
 
 import heroFullbleedImg from '../assets/images/opt/hero_fullbleed.webp';
@@ -29,6 +31,23 @@ interface HeroProps {
 
 const EASE_OUT_EXPO = [0.16, 1, 0.3, 1] as const;
 
+function getWhatsAppPresence(): { label: string; isActiveHours: boolean } {
+  try {
+    const hourStr = new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Africa/Harare',
+      hour: '2-digit',
+      hour12: false,
+    }).format(new Date());
+    const hour = Number.parseInt(hourStr, 10);
+    if (Number.isFinite(hour) && hour >= 7 && hour < 22) {
+      return { label: 'Online', isActiveHours: true };
+    }
+    return { label: 'Direct', isActiveHours: false };
+  } catch {
+    return { label: 'Online', isActiveHours: true };
+  }
+}
+
 export const Hero: React.FC<HeroProps> = ({
   theme,
   onToggleTheme,
@@ -39,6 +58,7 @@ export const Hero: React.FC<HeroProps> = ({
   acceptingProjects = true,
 }) => {
   const [imgFailed, setImgFailed] = useState(false);
+  const waPresence = getWhatsAppPresence();
 
   return (
     <section
@@ -88,6 +108,49 @@ export const Hero: React.FC<HeroProps> = ({
               Chinhoyi, ZW &amp; remote
             </span>
           </div>
+
+          {/* Floating Pulse WhatsApp Contact Badge */}
+          <Tooltip
+            content={`Chat with Praise Masunga on WhatsApp (${CONTACT_WHATSAPP_DISPLAY})`}
+            position="bottom"
+          >
+            <motion.a
+              href={CONTACT_WHATSAPP_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => playTick()}
+              aria-label={`WhatsApp ${waPresence.label} — Contact Praise Masunga at ${CONTACT_WHATSAPP_DISPLAY}`}
+              animate={{ y: [0, -2.5, 0] }}
+              transition={{ duration: 4.2, repeat: Infinity, ease: 'easeInOut' }}
+              whileHover={{ y: -3, scale: 1.02 }}
+              whileTap={{ scale: 0.98 }}
+              className="group relative inline-flex min-h-[40px] items-center gap-2.5 rounded-full border border-emerald-500/35 dark:border-emerald-400/35 bg-white/85 dark:bg-[#181230]/88 px-3.5 py-1.5 backdrop-blur-md shadow-[0_8px_22px_rgba(16,185,129,0.14),inset_0_1px_0_rgba(255,255,255,0.75)] dark:shadow-[0_10px_26px_rgba(2,1,12,0.58),0_0_18px_rgba(16,185,129,0.12),inset_0_1px_0_rgba(255,255,255,0.08)] transition-colors hover:border-emerald-500/65 dark:hover:border-emerald-400/70 whitespace-nowrap shrink-0"
+            >
+              <span className="relative flex h-2.5 w-2.5 shrink-0" aria-hidden="true">
+                {waPresence.isActiveHours && (
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-500/65" />
+                )}
+                <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.75)]" />
+              </span>
+
+              <SocialIcon
+                platform="whatsapp"
+                className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 transition-transform duration-200 group-hover:scale-110"
+              />
+
+              <span className="inline-flex items-center gap-1.5 text-xs">
+                <span className="font-semibold text-emerald-800 dark:text-emerald-300">
+                  {waPresence.label}
+                </span>
+                <span className="text-emerald-700/40 dark:text-emerald-300/35" aria-hidden="true">
+                  ·
+                </span>
+                <span className="font-mono font-semibold text-[#181332] dark:text-white tabular-nums tracking-[-0.01em]">
+                  {CONTACT_WHATSAPP_DISPLAY}
+                </span>
+              </span>
+            </motion.a>
+          </Tooltip>
 
           {/* Recessed Tactile Control Dock (Instant Sound & Theme Switches) */}
           <div className="neu-inset-sm inline-flex items-center gap-2 rounded-full px-2 py-1.5">
